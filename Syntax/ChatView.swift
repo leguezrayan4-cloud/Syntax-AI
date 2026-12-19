@@ -942,7 +942,7 @@ struct MessageView: View {
     }
 
     private var assistantMessage: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 0) {
             // Avant le tout premier contenu (ni réflexion, ni outil, ni texte) : indicateur simple.
             // Dès que la réflexion démarre, elle devient sa propre ligne d'activité ci-dessous.
             if message.activities.isEmpty && message.text.isEmpty && showCursor {
@@ -955,18 +955,16 @@ struct MessageView: View {
                 TerminalActivityLog(activities: message.activities, onToggle: onToggleActivity)
             }
 
-            // Réponse (police IA appliquée uniquement ici) ; curseur à droite pendant l'écriture.
+            // Réponse (police IA appliquée uniquement ici), rendue en Markdown complet
+            // (titres, gras/italique, code, listes, citations, liens, tableaux…) ;
+            // curseur à droite du tout dernier bloc pendant l'écriture.
             if !message.text.isEmpty {
-                answerText
-                    .font(aiFont.font(size: 17 * scale))
-                    .foregroundColor(Term.text)
-                    .lineSpacing(4)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                MarkdownView(text: message.text, font: aiFont, scale: scale, trailingCursor: showsAnswerCursor)
             }
 
             if !message.text.isEmpty {
                 assistantActions
+                    .padding(.top, 8)
             }
         }
         .contextMenu {
@@ -975,11 +973,6 @@ struct MessageView: View {
                 .disabled(busy)
             Button { onSpeak() } label: { Label("Lecture à voix haute", systemImage: "speaker.wave.2.fill") }
         }
-    }
-
-    /// Texte de la réponse, suivi du curseur bloc uniquement pendant l'écriture.
-    private var answerText: Text {
-        Text(message.text) + Text(showsAnswerCursor ? " ▌" : "").foregroundColor(Term.accent)
     }
 
     private var assistantActions: some View {
