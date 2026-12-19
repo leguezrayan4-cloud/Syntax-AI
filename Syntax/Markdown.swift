@@ -636,8 +636,9 @@ struct MarkdownView: View {
         }
     }
 
-    private func listItemView(type: MDListType, number: Int, item: MDListItem) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+    private func listItemView(type: MDListType, number: Int, item: MDListItem) -> AnyView {
+        // AnyView : casse la récursion blockView -> listView -> listItemView -> blockView
+        AnyView(VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .top, spacing: 8) {
                 Text(type == .ordered ? "\(number)." : "•")
                     .font(font.font(size: baseSize))
@@ -657,7 +658,7 @@ struct MarkdownView: View {
                 }
                 .padding(.leading, 20)
             }
-        }
+        })
     }
 
     private func gridAlign(_ index: Int, _ aligns: [MDTableAlign]) -> HorizontalAlignment {
