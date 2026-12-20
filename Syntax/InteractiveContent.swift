@@ -14,6 +14,7 @@ struct SyntaxInteractivePayload: Decodable {
     var kind: String
     var title: String
     var description: String?
+    var imageURL: String?
     var fields: [Field]?
     var columns: [String]?
     var rows: [[String]]?
@@ -88,6 +89,7 @@ struct SyntaxInteractiveView: View {
             switch payload.kind {
             case "questionnaire", "quiz": fieldsView
             case "actions": actionsView
+            case "image": imageView
             case "table": tableView
             case "chart": chartView
             default: Text("Composant interactif non pris en charge.").foregroundColor(Term.muted)
@@ -101,7 +103,7 @@ struct SyntaxInteractiveView: View {
     }
 
     private var icon: String {
-        switch payload.kind { case "quiz": return "checkmark.circle"; case "table": return "tablecells"; case "chart": return "chart.bar"; case "actions": return "hand.tap"; default: return "list.clipboard" }
+        switch payload.kind { case "quiz": return "checkmark.circle"; case "table": return "tablecells"; case "chart": return "chart.bar"; case "image": return "photo"; case "actions": return "hand.tap"; default: return "list.clipboard" }
     }
 
     @ViewBuilder private var fieldsView: some View {
@@ -183,6 +185,20 @@ struct SyntaxInteractiveView: View {
                         .background(Term.background).clipShape(RoundedRectangle(cornerRadius: 6))
                 }.buttonStyle(.plain).disabled(submitted)
             }
+        }
+    }
+
+    @ViewBuilder private var imageView: some View {
+        if let raw = payload.imageURL, let url = URL(string: raw), url.scheme == "https" {
+            AsyncImage(url: url) { phase in
+                switch phase {
+                case .success(let image): image.resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 8))
+                case .failure: Text("Impossible de charger l’image.").font(Term.mono(11)).foregroundColor(Term.muted)
+                default: ProgressView().tint(Term.accent)
+                }
+            }
+        } else {
+            Text("Image indisponible.").foregroundColor(Term.muted)
         }
     }
 

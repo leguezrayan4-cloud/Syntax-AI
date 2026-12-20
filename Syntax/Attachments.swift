@@ -46,16 +46,19 @@ enum Attachments {
     static let maxFiles = 5
     static let marker = "--- Fichier : "
 
-    static let types: [UTType] = [.plainText, .text, .json, .pdf, .commaSeparatedText, .sourceCode, .xml, .html]
+    static let types: [UTType] = [.plainText, .text, .json, .pdf, .commaSeparatedText, .rtf, .sourceCode, .xml, .html]
 
     /// Lit un fichier : texte UTF-8 ou PDF. Renvoie nil si le fichier n'est pas du texte (image, binaire…).
     static func read(_ url: URL) -> PendingFile? {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         var raw: String?
-        if url.pathExtension.lowercased() == "pdf" {
+        let ext = url.pathExtension.lowercased()
+        if ext == "pdf" {
             raw = PDFDocument(url: url)?.string
-        } else if let data = try? Data(contentsOf: url) {
+        } else if ext == "rtf", let data = try? Data(contentsOf: url) {
+            raw = try? NSAttributedString(data: data, options: [.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: nil).string
+        } else if ["csv", "tsv", "txt", "json", "xml", "html", "md", "rtf"].contains(ext), let data = try? Data(contentsOf: url) {
             raw = String(data: data, encoding: .utf8)
         }
         guard let text = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
