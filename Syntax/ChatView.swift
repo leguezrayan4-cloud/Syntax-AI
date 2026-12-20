@@ -81,8 +81,12 @@ struct MainView: View {
             .offset(x: showDrawer ? 312 : 0)
 
             if showDrawer {
-                Color.clear
+                // Zone transparente au-dessus du chat : un toucher en dehors du panneau le ferme.
+                // (Color.clear ne reçoit aucun toucher sans contentShape.)
+                Color.black.opacity(0.001)
                     .ignoresSafeArea()
+                    .contentShape(Rectangle())
+                    .zIndex(1)
                     .onTapGesture {
                         withAnimation(.easeOut(duration: 0.2)) { showDrawer = false }
                     }
@@ -873,28 +877,30 @@ struct MainView: View {
         let canSend = hasText || dictation.isRecording || !vm.pendingFiles.isEmpty
         return HStack(alignment: .bottom, spacing: 8) {
             if !dictation.isRecording { tierPicker }
-            HStack(alignment: .center, spacing: 8) {
-                if !dictation.isRecording {
-                    Menu {
-                        Button {
-                            showPhotoPicker = true
-                        } label: {
-                            Label("Images et vidéos", systemImage: "photo.on.rectangle")
-                        }
-                        Button {
-                            showFilePicker = true
-                        } label: {
-                            Label("Fichiers", systemImage: "doc")
-                        }
+            // « + » : en dehors de la zone de texte, dans un rond comme le micro.
+            if !dictation.isRecording {
+                Menu {
+                    Button {
+                        showPhotoPicker = true
                     } label: {
-                        Image(systemName: "plus")
-                            .font(.system(size: 17 * scale, weight: .medium))
-                            .foregroundColor(Term.muted)
-                            .frame(width: 30 * scale, height: 30 * scale)
-                            .padding(.leading, 8)
+                        Label("Images et vidéos", systemImage: "photo.on.rectangle")
                     }
-                    .accessibilityLabel("Ajouter une pièce jointe")
+                    Button {
+                        showFilePicker = true
+                    } label: {
+                        Label("Fichiers", systemImage: "doc")
+                    }
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 15 * scale, weight: .semibold))
+                        .foregroundStyle(Term.text)
+                        .frame(width: 38 * scale, height: 38 * scale)
+                        .background(Circle().fill(Term.panelElevated))
+                        .overlay(Circle().stroke(Term.border, lineWidth: 1))
                 }
+                .accessibilityLabel("Ajouter une pièce jointe")
+            }
+            HStack(alignment: .center, spacing: 8) {
                 if dictation.isRecording {
                     // Pendant la dictée, la zone affiche le signal capté, comme une piste audio.
                     DictationWaveform(levels: dictation.levels)
@@ -1209,8 +1215,9 @@ struct MessageView: View {
     }
 
     private var assistantActions: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 5) {
+        // Pas de ScrollView : les options restent fixes (aucun glissement latéral possible).
+        HStack(spacing: 5) {
+            Group {
                 actionChip("Copier", icon: "doc.on.doc", action: onCopy)
                 actionChip("Réessayer", icon: "arrow.clockwise", action: onRetry, disabled: busy)
                 actionChip("Lecture à voix haute",
@@ -1241,8 +1248,9 @@ struct MessageView: View {
                 }
                 .accessibilityLabel("Plus d'options")
             }
-            .padding(.vertical, 1)
+            Spacer(minLength: 0)
         }
+        .padding(.vertical, 1)
     }
 
     /// Côté du cadre fixe dans lequel chaque icône est centrée : neutralise les largeurs

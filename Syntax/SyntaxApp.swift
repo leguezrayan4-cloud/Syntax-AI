@@ -34,19 +34,31 @@ final class AppModel: ObservableObject {
         locked = Session.faceIDEnabled
     }
 
+    /// Durée minimale de l'écran de chargement : sans elle, il disparaîtrait avant d'être vu
+    /// quand la connexion est instantanée (ex. pas de compte enregistré).
+    private static let minimumLoadingSeconds: Double = 1.2
+
     func bootstrap() async {
+        let start = Date()
         if Session.token == nil {
-            phase = .signedOut
+            phase = .loading
         } else {
-            await refreshMe()
+            await refreshMe(animated: false)
         }
+        let remaining = Self.minimumLoadingSeconds - Date().timeIntervalSince(start)
+        if remaining > 0 {
+            try? await Task.sleep(nanoseconds: UInt64(remaining * 1_000_000_000))
+        }
+        if Session.token == nil { phase = .signedOut }
+        else if let info = me { phase = info.kind == "user" ? .user : .guest }
     }
 
-    func refreshMe() async {
+    func refreshMe(animated: Bool = true) async {
         do {
             let info = try await API.send(MeInfo.self, "GET", "api/me")
             me = info
-            phase = info.kind == "user" ? .user : .guest
+            // Au démarrage, la phase finale est posée par bootstrap() après la durée minimale.
+            if animated { phase = info.kind == "user" ? .user : .guest }
         } catch {
             Session.token = nil
             me = nil
@@ -159,7 +171,8 @@ struct RootView: View {
             Term.background.ignoresSafeArea()
             switch app.phase {
             case .loading:
-                EmptyView()
+                LoadingScreen()
+                    .transition(.opacity)
             case .signedOut:
                 AuthView(app: app)
             case .guest, .user:
@@ -171,6 +184,7 @@ struct RootView: View {
                     .zIndex(10)
             }
         }
+        .animation(.easeOut(duration: 0.3), value: app.phase)
         .overlay { ToastOverlay().zIndex(5) }
         .onAppear { applyAppearance() }
         .onChange(of: appearanceRaw) { _ in applyAppearance() }
