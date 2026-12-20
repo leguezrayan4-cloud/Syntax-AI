@@ -27,6 +27,8 @@ struct Activity: Identifiable, Equatable {
     var failed = false
     var expanded = false
     var subs: [ActivitySub] = []
+    /// Durée de l'étape en millisecondes (affichée une fois terminée).
+    var durationMs: Int? = nil
 }
 
 /// Sous-ligne d'une activité (ex : un site visité pendant une recherche web).
@@ -38,6 +40,36 @@ struct ActivitySub: Identifiable, Equatable {
 
 /// Identifiant réservé à l'activité « Réflexion », toujours la première du journal.
 let reasoningActivityID = "reasoning"
+
+/// Libellé de la ligne « Rédaction de la réponse » : elle reste active pendant toute l'écriture,
+/// elle ne doit donc jamais masquer le curseur d'écriture.
+let writingActivityLabel = "Rédaction de la réponse"
+
+extension Message {
+    /// Reconstruit un message enregistré côté serveur : réponse, réflexion et lignes d'activité
+    /// (étapes, réflexion, outils) pour retrouver exactement ce qui était affiché.
+    static func fromServer(_ m: ServerMessage) -> Message {
+        guard m.role == "assistant" else { return Message(role: m.role, text: m.content) }
+        let split = ThinkingText.split(m.content)
+        let stored = m.reasoning ?? ""
+        let reasoning = [stored, split.reasoning]
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n\n")
+        var msg = Message(role: m.role, text: split.answer, reasoning: reasoning)
+        msg.activities = m.activities.map { a in
+            Activity(id: a.id, label: a.label, args: a.args, result: a.result,
+                     running: false, failed: a.failed, expanded: false,
+                     subs: a.subs.map { ActivitySub(label: $0.label, text: $0.text) },
+                     durationMs: a.ms)
+        }
+        // Anciennes conversations (enregistrées sans journal) : on garde au moins la réflexion.
+        if msg.activities.isEmpty && !reasoning.isEmpty {
+            msg.activities = [Activity(id: reasoningActivityID, label: "Réflexion",
+                                       result: reasoning, running: false)]
+        }
+        return msg
+    }
+}
 
 struct Outgoing {
     let bubbleID: UUID
@@ -462,17 +494,7 @@ final class ChatViewModel: ObservableObject {
             let session = ChatSession(key: c.id, serverID: c.id)
             session.title = d.title ?? c.title
             session.projectID = d.projectId ?? c.projectId
-            session.messages = d.messages.map { m in
-                if m.role == "assistant" {
-                    let split = ThinkingText.split(m.content)
-                    let stored = m.reasoning ?? ""
-                    let reasoning = [stored, split.reasoning]
-                        .filter { !$0.isEmpty }
-                        .joined(separator: "\n\n")
-                    return Message(role: m.role, text: split.answer, reasoning: reasoning)
-                }
-                return Message(role: m.role, text: m.content)
-            }
+            session.messages = d.messages.map { Message.fromServer($0) }
             session.loaded = true
             registerSession(session)
             setCurrentSession(session)
@@ -899,7 +921,13 @@ final class ChatViewModel: ObservableObject {
     /// ligne en fin de journal suffit à la placer au bon endroit (avant ou après les outils).
     private func syncReasoningActivity(_ i: Int, in session: ChatSession) {
         let reasoning = session.messages[i].reasoning
-        guard !reasoning.isEmpty else { return }
+        guard !reasoning.isEmpty else {
+            // Réflexion entièrement reclassée en réponse (rreset) : on retire la ligne fantôme
+            // qui contenait en fait le texte de la réponse.
+            let ghost = reasoningActivityID(phase: session.messages[i].reasoningPhase)
+            session.messages[i].activities.removeAll { $0.id == ghost }
+            return
+        }
         let phase = session.messages[i].reasoningPhase
         let running = !session.messages[i].reasoningDone
         let aid = reasoningActivityID(phase: phase)
@@ -925,6 +953,13 @@ final class ChatViewModel: ObservableObject {
         syncReasoningActivity(i, in: session)
         session.messages[i].reasoning = ""
         session.messages[i].reasoningPhase += 1
+    }
+
+    /// Fin de génération (terminée, arrêtée ou coupée) : plus aucune ligne ne doit rester « en cours ».
+    private func closeRunningActivities(_ i: Int, in session: ChatSession) {
+        for j in session.messages[i].activities.indices where session.messages[i].activities[j].running {
+            session.messages[i].activities[j].running = false
+        }
     }
 
     /// Déroule ou replie une activité (outil) d'un message de la session courante.
@@ -1006,6 +1041,7 @@ final class ChatViewModel: ObservableObject {
             session.messages[i].activities[j].running = false
             session.messages[i].activities[j].failed = (obj["ok"] as? Bool == false)
             if let detail = obj["d"] as? String { session.messages[i].activities[j].result = detail }
+            if let ms = obj["ms"] as? Int { session.messages[i].activities[j].durationMs = ms }
             if let subs = obj["sub"] as? [[String: Any]] {
                 session.messages[i].activities[j].subs = subs.map {
                     ActivitySub(label: ($0["label"] as? String) ?? "", text: ($0["text"] as? String) ?? "")
@@ -1067,6 +1103,7 @@ final class ChatViewModel: ObservableObject {
             session.messages[i].reasoning = nr
             session.messages[i].text = nt
             session.messages[i].reasoningDone = true
+            closeRunningActivities(i, in: session)
             if nt.isEmpty && nr.isEmpty { session.messages.remove(at: i) }
         }
         session.isWriting = false
@@ -1248,6 +1285,7 @@ final class ChatViewModel: ObservableObject {
                 session.messages[i].reasoning = newReasoning
                 session.messages[i].text = newText
                 session.messages[i].reasoningDone = true
+                closeRunningActivities(i, in: session)
                 if session.messages[i].text.isEmpty && session.messages[i].reasoning.isEmpty {
                     session.messages.remove(at: i)
                 }
@@ -1268,6 +1306,7 @@ final class ChatViewModel: ObservableObject {
                 session.messages[i].reasoning = r
                 session.messages[i].text = t
                 session.messages[i].reasoningDone = true
+                closeRunningActivities(i, in: session)
                 if t.isEmpty && r.isEmpty { session.messages.remove(at: i) }
             }
             return true
@@ -1302,6 +1341,7 @@ final class ChatViewModel: ObservableObject {
                     session.messages[i].reasoning = newReasoning
                     session.messages[i].text = newText
                     session.messages[i].reasoningDone = true
+                    closeRunningActivities(i, in: session)
                     if session.messages[i].text.isEmpty && session.messages[i].reasoning.isEmpty {
                         session.messages.remove(at: i)
                     }
@@ -1357,14 +1397,13 @@ final class ChatViewModel: ObservableObject {
             guard let ui = d.messages.lastIndex(where: { $0.role == "user" && $0.content == userText }),
                   ui + 1 < d.messages.count else { return false }
             let answer = d.messages[ui + 1]
-            let split = ThinkingText.split(answer.content)
-            let storedReasoning = answer.reasoning ?? ""
-            let reasoning = [storedReasoning, split.reasoning].filter { !$0.isEmpty }.joined(separator: "\n\n")
+            let built = Message.fromServer(answer)
             guard answer.role == "assistant",
-                  !split.answer.isEmpty || !reasoning.isEmpty else { return false }
+                  !built.text.isEmpty || !built.reasoning.isEmpty else { return false }
             guard let i = session.messages.firstIndex(where: { $0.id == assistantID }) else { return false }
-            session.messages[i].text = split.answer
-            session.messages[i].reasoning = reasoning
+            session.messages[i].text = built.text
+            session.messages[i].reasoning = built.reasoning
+            session.messages[i].activities = built.activities
             session.messages[i].reasoningDone = true
             if let t = d.title, !t.isEmpty { session.title = t }
             await loadList(silent: true)

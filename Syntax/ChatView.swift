@@ -932,13 +932,13 @@ struct MessageView: View {
     private var isThinking: Bool {
         guard showCursor else { return false }
         if !message.reasoning.isEmpty { return !message.reasoningDone }
-        return message.text.isEmpty && !message.activities.contains { $0.running }
+        return message.text.isEmpty && !message.activities.contains { $0.running && $0.label != writingActivityLabel }
     }
 
     /// Curseur d'écriture : seulement pendant que la réponse s'écrit réellement
     /// (jamais pendant une réflexion ou un outil en cours).
     private var showsAnswerCursor: Bool {
-        showCursor && !isThinking && !message.activities.contains { $0.running }
+        showCursor && !isThinking && !message.activities.contains { $0.running && $0.label != writingActivityLabel }
     }
 
     private var assistantMessage: some View {
@@ -952,7 +952,7 @@ struct MessageView: View {
             // Journal d'activité style terminal (outils…) : chaque ligne est cliquable
             // pour déplier les paramètres et le résultat.
             if !message.activities.isEmpty {
-                TerminalActivityLog(activities: message.activities, onToggle: onToggleActivity)
+                TerminalActivityLog(activities: message.activities, animated: showCursor, onToggle: onToggleActivity)
             }
 
             // Réponse (police IA appliquée uniquement ici), rendue en Markdown complet
@@ -1025,6 +1025,9 @@ struct MessageView: View {
 /// avec un léger glissement et un fondu, puis se résout (✓ ou ✗) en direct.
 struct TerminalActivityLog: View {
     let activities: [Activity]
+    /// Vrai pendant le direct : les lignes se révèlent en balayage. Faux pour l'historique
+    /// (messages rechargés), qui s'affiche tout de suite, sans rejouer l'animation.
+    var animated: Bool = true
     let onToggle: (String) -> Void
 
     var body: some View {
@@ -1033,6 +1036,7 @@ struct TerminalActivityLog: View {
                 TerminalActivityLine(
                     activity: activity,
                     isLast: index == activities.count - 1,
+                    animated: animated,
                     onTap: { onToggle(activity.id) }
                 )
             }
@@ -1046,8 +1050,17 @@ struct TerminalActivityLog: View {
 struct TerminalActivityLine: View {
     let activity: Activity
     let isLast: Bool
+    let animated: Bool
     let onTap: () -> Void
-    @State private var visible = false
+    @State private var visible: Bool
+
+    init(activity: Activity, isLast: Bool, animated: Bool = true, onTap: @escaping () -> Void) {
+        self.activity = activity
+        self.isLast = isLast
+        self.animated = animated
+        self.onTap = onTap
+        _visible = State(initialValue: !animated)
+    }
 
     private var hasDetails: Bool { !activity.args.isEmpty || !activity.result.isEmpty || !activity.subs.isEmpty }
 
@@ -1058,9 +1071,18 @@ struct TerminalActivityLine: View {
                     Text(isLast ? "└─" : "├─")
                         .foregroundColor(Term.accent.opacity(0.7))
                     status
-                    Text(activity.label)
-                        .foregroundColor(activity.failed ? Term.danger : (activity.running ? Term.text : Term.muted))
-                        .lineLimit(2)
+                    ActivityLabel(
+                        text: activity.label,
+                        running: activity.running && !activity.failed,
+                        animated: animated,
+                        baseColor: activity.failed ? Term.danger : Term.muted
+                    )
+                    .lineLimit(2)
+                    if let ms = activity.durationMs, !activity.running, ms >= 100 {
+                        Text(formatActivityDuration(ms))
+                            .font(Term.mono(10))
+                            .foregroundColor(Term.muted.opacity(0.6))
+                    }
                     if hasDetails {
                         Text(activity.expanded ? "▾" : "▸")
                             .foregroundColor(Term.muted)
@@ -1102,6 +1124,7 @@ struct TerminalActivityLine: View {
         .opacity(visible ? 1 : 0)
         .offset(x: visible ? 0 : -6)
         .onAppear {
+            guard !visible else { return }
             withAnimation(.easeOut(duration: 0.22)) { visible = true }
         }
         .animation(.easeInOut(duration: 0.18), value: activity.running)
@@ -1149,8 +1172,7 @@ struct ReasoningLine: View {
             Button(action: onTap) {
                 HStack(spacing: 6) {
                     if thinking {
-                        Text("Syntax réfléchit")
-                            .foregroundColor(Term.muted)
+                        ActivityLabel(text: "Syntax réfléchit", running: true, animated: true, baseColor: Term.muted)
                         TerminalSpinner()
                     } else {
                         Text("✓").foregroundColor(Term.ok)
@@ -1191,6 +1213,102 @@ struct ReasoningLine: View {
                 .padding(.leading, 2)
             }
         }
+    }
+}
+
+/// Durée d'une étape : « 420 ms », « 1,2 s ».
+func formatActivityDuration(_ ms: Int) -> String {
+    if ms < 1000 { return "\(ms) ms" }
+    let seconds = String(format: "%.1f", Double(ms) / 1000.0).replacingOccurrences(of: ".", with: ",")
+    return "\(seconds) s"
+}
+
+/// Libellé d'activité animé comme dans les vidéos de référence :
+/// - à l'apparition, le texte se révèle de gauche à droite (balayage doux, léger fondu et flou) ;
+/// - tant que l'action est en cours, un reflet lumineux parcourt le texte en boucle (shimmer).
+/// L'horloge ne tourne que si nécessaire : une fois révélé et terminé, le texte est statique.
+struct ActivityLabel: View {
+    let text: String
+    let running: Bool
+    let animated: Bool
+    let baseColor: Color
+    var highlightColor: Color = Term.text
+
+    @State private var startedAt: Date? = nil
+    @State private var revealDone: Bool
+
+    private let revealDuration: Double = 0.55
+    private let shimmerPeriod: Double = 1.8
+
+    init(text: String, running: Bool, animated: Bool, baseColor: Color) {
+        self.text = text
+        self.running = running
+        self.animated = animated
+        self.baseColor = baseColor
+        _revealDone = State(initialValue: !animated)
+    }
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: revealDone && !running)) { context in
+            label(at: context.date)
+        }
+        .onAppear {
+            guard animated, !revealDone else { return }
+            startedAt = Date()
+            DispatchQueue.main.asyncAfter(deadline: .now() + revealDuration + 0.1) {
+                revealDone = true
+            }
+        }
+    }
+
+    private func label(at date: Date) -> some View {
+        let reveal = revealProgress(at: date)
+        let sweep = shimmerPosition(at: date)
+        return Text(text)
+            .foregroundColor(baseColor)
+            .overlay {
+                if running {
+                    Text(text)
+                        .foregroundColor(highlightColor)
+                        .mask { shimmerMask(sweep) }
+                }
+            }
+            .mask { revealMask(reveal) }
+            .opacity(0.35 + 0.65 * reveal)
+            .blur(radius: (1 - reveal) * 1.5)
+            .offset(y: (1 - reveal) * 2)
+    }
+
+    private func revealProgress(at date: Date) -> Double {
+        if revealDone { return 1 }
+        guard let start = startedAt else { return 0 }
+        let linear = min(max(date.timeIntervalSince(start) / revealDuration, 0), 1)
+        return 1 - pow(1 - linear, 2)   // ease-out
+    }
+
+    private func shimmerPosition(at date: Date) -> Double {
+        let t = date.timeIntervalSinceReferenceDate
+        let phase = t.truncatingRemainder(dividingBy: shimmerPeriod) / shimmerPeriod
+        return -0.35 + phase * 1.7
+    }
+
+    /// Bord doux qui avance de gauche à droite : tout ce qui est à gauche est visible.
+    private func revealMask(_ progress: Double) -> LinearGradient {
+        let edge = progress * 1.35
+        return LinearGradient(
+            colors: [.black, .clear],
+            startPoint: UnitPoint(x: edge - 0.35, y: 0.5),
+            endPoint: UnitPoint(x: edge, y: 0.5)
+        )
+    }
+
+    /// Bande lumineuse qui parcourt le texte.
+    private func shimmerMask(_ position: Double) -> LinearGradient {
+        LinearGradient(
+            colors: [.clear, .black, .clear],
+            startPoint: UnitPoint(x: position - 0.3, y: 0.5),
+            endPoint: UnitPoint(x: position + 0.3, y: 0.5)
+        )
     }
 }
 
