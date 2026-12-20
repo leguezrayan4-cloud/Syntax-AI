@@ -20,6 +20,12 @@ targets:
           - "**/*.yml"
           - "**/.DS_Store"
           - "Fonts/**"
+          # Anciens fichiers (écran de démarrage, rendu Markdown) parfois encore présents
+          # dans le dépôt : exclus du projet pour ne jamais casser la compilation.
+          - "LoadingScreen.swift"
+          - "Markdown.swift"
+          - "**/LoadingScreen.swift"
+          - "**/Markdown.swift"
       - path: Syntax/Fonts
         buildPhase: resources
     info:
