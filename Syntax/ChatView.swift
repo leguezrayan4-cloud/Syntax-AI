@@ -1343,14 +1343,9 @@ struct TerminalActivityLine: View {
                     status
                     ActivityIcon(key: activity.icon, fallback: isReasoning ? "brain" : "wrench.and.screwdriver")
                         .foregroundColor(iconColor)
-                    Group {
-                        if activity.running {
-                            ShimmerText(text: title, baseColor: titleColor)
-                        } else {
-                            Text(title).foregroundColor(titleColor)
-                        }
-                    }
-                    .lineLimit(2)
+                    Text(title)
+                        .foregroundColor(titleColor)
+                        .lineLimit(2)
                     if hasDetails {
                         Text(activity.expanded ? "▾" : "▸")
                             .foregroundColor(Term.muted)
@@ -1367,8 +1362,9 @@ struct TerminalActivityLine: View {
             // Réflexion en cours : aperçu sur une ligne accroché à la ligne « Réflexion »,
             // jamais dans le corps de la réponse.
             if isReasoning, activity.running, !activity.expanded, !activity.text.isEmpty {
-                ShimmerText(text: livePreview(activity.text), baseColor: Term.muted.opacity(0.85))
+                Text(livePreview(activity.text))
                     .font(Term.mono(11))
+                    .foregroundColor(Term.muted.opacity(0.85))
                     .lineLimit(1)
                     .truncationMode(.head)
                     .frame(maxWidth: .infinity, alignment: .leading)
