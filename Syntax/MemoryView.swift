@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Mémoire : notes que l'utilisateur a demandé à Syntax de retenir (stockées dans son dossier).
+/// Mémoire : notes que Syntax écrit lui-même (et celles que tu ajoutes), stockées dans ton dossier.
 struct MemoryView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var notes: [MemoryNote] = []
@@ -28,7 +28,7 @@ struct MemoryView: View {
                     .background(Term.accentSoft)
                     .clipShape(Capsule())
                 }
-                Text("Syntax retient une information seulement quand tu le lui demandes. Tu peux aussi en ajouter ou en supprimer ici.")
+                Text("Syntax note de lui-même ce qui est utile à retenir de toi, le corrige quand ça change et l'oublie si tu le lui demandes. Tu peux aussi ajouter ou supprimer des notes ici.")
                     .font(Term.mono(12))
                     .foregroundColor(Term.muted)
                     .fixedSize(horizontal: false, vertical: true)
@@ -70,7 +70,7 @@ struct MemoryView: View {
                         Text("Aucune note pour l'instant")
                             .font(Term.mono(14))
                             .foregroundColor(Term.text)
-                        Text("Demande par exemple à Syntax : « Retiens que je préfère les réponses courtes ».")
+                        Text("Parle-lui de toi (ton prénom, ton travail, tes goûts) : il notera ici ce qui compte.")
                             .font(Term.mono(11))
                             .foregroundColor(Term.muted)
                             .multilineTextAlignment(.center)
@@ -84,10 +84,12 @@ struct MemoryView: View {
                         VStack(alignment: .leading, spacing: 8) {
                             ForEach(notes) { note in
                                 HStack(alignment: .top, spacing: 10) {
-                                    Image(systemName: "note.text")
+                                    Image(systemName: note.byAI ? "sparkles" : "person.fill")
                                         .font(.system(size: 11, weight: .semibold))
                                         .foregroundColor(Term.accent)
+                                        .frame(width: 14)
                                         .padding(.top, 2)
+                                        .accessibilityLabel(note.byAI ? "Écrite par Syntax" : "Écrite par toi")
                                     Text(note.text)
                                         .font(Term.mono(13))
                                         .foregroundColor(Term.text)

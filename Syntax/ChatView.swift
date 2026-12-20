@@ -29,10 +29,12 @@ struct MainView: View {
     @State private var pdfURL: URL?
     @AppStorage("tutorialSeen") private var tutorialSeen = false
     @State private var showMemory = false
+    @State private var showInstructions = false
     @State private var showTrash = false
     @State private var showSearch = false
     @State private var showFilePicker = false
     @State private var showPhotoPicker = false
+    @State private var viewerFile: PendingFile?
     @State private var photoSelection: [PhotosPickerItem] = []
     @State private var searchTarget: UUID?
     /// Incrémenté sur une action volontaire (envoi, modification, réessai) : recolle en bas
@@ -95,6 +97,9 @@ struct MainView: View {
                     },
                     onMemory: {
                         showMemory = true
+                    },
+                    onInstructions: {
+                        showInstructions = true
                     },
                     onTrash: {
                         showTrash = true
@@ -211,12 +216,16 @@ struct MainView: View {
             maxSelectionCount: Attachments.maxFiles,
             matching: .any(of: [.images, .videos])
         )
+        .fullScreenCover(item: $viewerFile) { file in
+            MediaViewer(file: file)
+        }
         .onChange(of: photoSelection) { items in
             guard !items.isEmpty else { return }
             photoSelection = []
             Task { await vm.addMedia(items) }
         }
         .sheet(isPresented: $showMemory) { MemoryView() }
+        .sheet(isPresented: $showInstructions) { InstructionsView() }
         .sheet(isPresented: $showTrash) { TrashView(vm: vm) }
     }
 
@@ -721,6 +730,9 @@ struct MainView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
                 ForEach(vm.pendingFiles) { f in
+                    if f.thumbnail != nil {
+                        mediaTile(f)
+                    } else {
                     HStack(spacing: 5) {
                         if let thumb = f.thumbnail {
                             Image(uiImage: thumb)
@@ -751,6 +763,7 @@ struct MainView: View {
                     .padding(.vertical, 5)
                     .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Term.panelElevated))
                     .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Term.accent.opacity(0.4), lineWidth: 1))
+                    }
                 }
                 if vm.mediaLoading > 0 {
                     ProgressView()
@@ -760,6 +773,44 @@ struct MainView: View {
             }
             .padding(.horizontal, 12)
         }
+    }
+
+    /// Image ou vidéo jointe : miniature visible, un toucher ouvre la visionneuse plein écran.
+    private func mediaTile(_ f: PendingFile) -> some View {
+        Button { viewerFile = f } label: {
+            ZStack {
+                if let thumb = f.thumbnail {
+                    Image(uiImage: thumb)
+                        .resizable()
+                        .scaledToFill()
+                }
+                if f.kind == .video {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(.white)
+                        .padding(8)
+                        .background(Circle().fill(Color.black.opacity(0.45)))
+                }
+            }
+            .frame(width: 64, height: 64)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Term.accent.opacity(0.4), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .padding(.top, 6)
+        .padding(.trailing, 6)
+        .overlay(alignment: .topTrailing) {
+            Button { vm.removeFile(f.id) } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundColor(Term.onAccent)
+                    .frame(width: 20, height: 20)
+                    .background(Circle().fill(Term.muted))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Retirer \(f.name)")
+        }
+        .accessibilityLabel("Voir \(f.name)")
     }
 
     private func normalInputBar(_ scale: CGFloat) -> some View {
@@ -1311,7 +1362,8 @@ struct TerminalActivityLine: View {
             withAnimation(.easeOut(duration: 0.22)) { visible = true }
         }
         .animation(.easeInOut(duration: 0.18), value: activity.running)
-        .animation(.easeInOut(duration: 0.18), value: activity.expanded)
+        // Ouverture en douceur ; fermeture instantanée (tout se cache d'un coup).
+        .animation(activity.expanded ? .easeInOut(duration: 0.18) : nil, value: activity.expanded)
         .animation(.easeInOut(duration: 0.18), value: activity.failed)
         .animation(.easeInOut(duration: 0.18), value: activity.sublines.count)
     }

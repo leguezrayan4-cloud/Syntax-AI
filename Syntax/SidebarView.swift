@@ -9,6 +9,7 @@ struct SidebarView: View {
     let onClose: () -> Void
     let onSettings: () -> Void
     let onMemory: () -> Void
+    let onInstructions: () -> Void
     let onTrash: () -> Void
 
     @State private var search = ""
@@ -188,6 +189,10 @@ struct SidebarView: View {
                     Haptics.play(.navigation)
                     onMemory()
                 }
+            }
+            utilityButton(title: "Instructions personnalisées", icon: "slider.horizontal.3") {
+                Haptics.play(.navigation)
+                onInstructions()
             }
 
             ScrollView {

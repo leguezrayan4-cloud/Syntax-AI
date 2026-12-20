@@ -16,6 +16,9 @@ struct PendingFile: Identifiable {
     /// Miniature affichée dans la barre de saisie (images et vidéos).
     var thumbnail: UIImage? = nil
     var kind: Kind = .text
+    /// Image en grand (visionneuse) et fichier de la vidéo (lecture).
+    var image: UIImage? = nil
+    var videoURL: URL? = nil
 }
 
 /// Vidéo choisie dans la photothèque, copiée dans un fichier temporaire.
@@ -71,8 +74,9 @@ enum Attachments {
         let isVideo = item.supportedContentTypes.contains { $0.conforms(to: .movie) }
         if isVideo {
             guard let movie = try? await item.loadTransferable(type: PickedMovie.self) else { return nil }
-            defer { try? FileManager.default.removeItem(at: movie.url) }
-            return await readVideo(movie.url, name: name + ".mov")
+            if let file = await readVideo(movie.url, name: name + ".mov") { return file }
+            try? FileManager.default.removeItem(at: movie.url)
+            return nil
         }
         guard let data = try? await item.loadTransferable(type: Data.self),
               let image = UIImage(data: data) else { return nil }
@@ -94,8 +98,9 @@ enum Attachments {
             name: name,
             content: String(content.prefix(maxChars)),
             truncated: content.count > maxChars,
-            thumbnail: normalized(image, maxSide: 160),
-            kind: .image
+            thumbnail: normalized(image, maxSide: 200),
+            kind: .image,
+            image: image
         )
     }
 
@@ -117,7 +122,7 @@ enum Attachments {
             let time = CMTime(seconds: t, preferredTimescale: 600)
             guard let cg = try? await generator.image(at: time).image else { continue }
             let frame = UIImage(cgImage: cg)
-            if i == 0 { thumb = normalized(frame, maxSide: 160) }
+            if i == 0 { thumb = normalized(frame, maxSide: 200) }
             let a = await analyze(frame)
             if i == 0 { labels = a.labels }
             for line in a.text.components(separatedBy: "\n") where !line.isEmpty && seen.insert(line).inserted {
@@ -134,7 +139,8 @@ enum Attachments {
             content: String(content.prefix(maxChars)),
             truncated: content.count > maxChars,
             thumbnail: thumb,
-            kind: .video
+            kind: .video,
+            videoURL: url
         )
     }
 

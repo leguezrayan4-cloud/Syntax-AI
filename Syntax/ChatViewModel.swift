@@ -833,6 +833,7 @@ final class ChatViewModel: ObservableObject {
     }
 
     func removeFile(_ id: UUID) {
+        if let url = pendingFiles.first(where: { $0.id == id })?.videoURL { try? FileManager.default.removeItem(at: url) }
         pendingFiles.removeAll { $0.id == id }
     }
 
@@ -840,6 +841,7 @@ final class ChatViewModel: ObservableObject {
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty || !pendingFiles.isEmpty, !currentIsReadOnly else { return }
         let full = Attachments.compose(text: text, files: pendingFiles)
+        for url in pendingFiles.compactMap(\.videoURL) { try? FileManager.default.removeItem(at: url) }
         pendingFiles = []
         let session = currentSession
         session.stopRequested = false
