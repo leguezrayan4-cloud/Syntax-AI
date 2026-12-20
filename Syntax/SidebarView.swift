@@ -83,6 +83,7 @@ struct SidebarView: View {
         }
         .padding(14)
         .frame(maxHeight: .infinity, alignment: .top)
+        .background(.regularMaterial)
         .background(Term.panel.ignoresSafeArea())
         .overlay(Rectangle().fill(Term.border).frame(width: 1), alignment: .trailing)
         .task { await vm.refreshAll(silent: true) }
@@ -114,9 +115,9 @@ struct SidebarView: View {
 
     private var topBar: some View {
         HStack(spacing: 8) {
-            Text("$ historique")
-                .font(Term.mono(16))
-                .foregroundColor(Term.accent)
+            Text("Syntax")
+                .font(.system(size: 22, weight: .bold, design: .rounded))
+                .foregroundColor(Term.text)
             Spacer()
             Button {
                 Haptics.play(.navigation)
@@ -158,8 +159,8 @@ struct SidebarView: View {
     private var generalView: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                Text("⌕").font(Term.mono(16)).foregroundColor(Term.muted)
-                    .font(.system(size: 12, weight: .semibold))
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 14, weight: .medium))
                     .foregroundColor(Term.muted)
                 TextField("Rechercher…", text: $search)
                     .font(Term.mono(13))

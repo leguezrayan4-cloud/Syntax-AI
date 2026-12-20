@@ -92,17 +92,14 @@ struct MembersReply: Decodable { let members: [ServerMember] }
 struct ProjectsReply: Decodable { let projects: [ServerProject] }
 struct ProjectReply: Decodable { let project: ServerProject; let projects: [ServerProject]? }
 
-struct MemoryFolder: Decodable, Identifiable { let id: String; let name: String; let source: String? }
 struct MemoryNote: Decodable, Identifiable {
     let id: String
     let text: String
-    let folderId: String?
     /// « ai » : écrite par Syntax ; « user » (ou absent) : écrite par l'utilisateur.
     let source: String?
     var byAI: Bool { source == "ai" }
 }
-struct NotesReply: Decodable { let notes: [MemoryNote]; let folders: [MemoryFolder]? }
-struct MemoryFoldersReply: Decodable { let folders: [MemoryFolder] }
+struct NotesReply: Decodable { let notes: [MemoryNote] }
 
 /// Instructions personnalisées : texte de l'utilisateur ajouté à chaque conversation.
 struct CustomInstructions: Decodable {

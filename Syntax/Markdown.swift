@@ -357,30 +357,8 @@ private struct MDLink {
 
 enum MarkdownInline {
     static func render(_ raw: String, style: MDInlineStyle) -> AttributedString {
-        let normalized = normalizeMathDelimiters(raw)
-        let chars = Array(normalized)
+        let chars = Array(raw)
         return renderRange(chars, 0, chars.count, bold: false, italic: false, strike: false, style: style)
-    }
-
-    /// Évite d'afficher les délimiteurs LaTeX bruts dans les réponses des modèles.
-    /// Les commandes usuelles sont converties en notation lisible, sans prétendre
-    /// interpréter arbitrairement du LaTeX.
-    private static func normalizeMathDelimiters(_ raw: String) -> String {
-        var value = raw
-        for delimiter in ["\\[", "\\]", "\\(", "\\)"] {
-            value = value.replacingOccurrences(of: delimiter, with: "")
-        }
-        let replacements: [(String, String)] = [
-            ("\\times", "×"), ("\\div", "÷"), ("\\cdot", "·"),
-            ("\\pm", "±"), ("\\leq", "≤"), ("\\geq", "≥"),
-            ("\\neq", "≠"), ("\\approx", "≈"), ("\\pi", "π"),
-            ("\\sqrt", "√"), ("\\infty", "∞"), ("\\%", "%")
-        ]
-        for (source, target) in replacements { value = value.replacingOccurrences(of: source, with: target) }
-        value = value.replacingOccurrences(of: "\\frac\\{([^{}]+)\\}\\{([^{}]+)\\}", with: "$1/$2", options: .regularExpression)
-        value = value.replacingOccurrences(of: "\\,", with: " ")
-        value = value.replacingOccurrences(of: "\\ldots", with: "…")
-        return value
     }
 
     private static func find(_ chars: [Character], _ target: Character, from: Int, to: Int) -> Int? {
@@ -528,7 +506,7 @@ struct MarkdownView: View {
     private var style: MDInlineStyle {
         MDInlineStyle(
             baseFont: font.font(size: baseSize),
-            codeFont: Term.mono(baseSize * 0.9),
+            codeFont: .custom("JetBrainsMonoRoman-Regular", size: baseSize * 0.9),
             color: Term.text,
             codeColor: Term.text.opacity(0.92),
             codeBackground: Term.panelElevated,
@@ -580,7 +558,7 @@ struct MarkdownView: View {
         let size = sizes[min(max(level - 1, 0), sizes.count - 1)] * scale
         let headingStyle = MDInlineStyle(
             baseFont: font.font(size: size).bold(),
-            codeFont: Term.mono(size * 0.85),
+            codeFont: .custom("JetBrainsMonoRoman-Regular", size: size * 0.85),
             color: Term.text,
             codeColor: Term.text.opacity(0.92),
             codeBackground: Term.panelElevated,

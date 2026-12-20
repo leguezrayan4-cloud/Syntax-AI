@@ -4,96 +4,189 @@ import SwiftUI
 struct MemoryView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var notes: [MemoryNote] = []
-    @State private var folders: [MemoryFolder] = []
-    @State private var selectedFolder: String? = nil
     @State private var newText = ""
     @State private var error: String?
     @State private var pendingDelete: MemoryNote?
-    @State private var pendingFolderDelete: MemoryFolder?
-    @State private var showNewFolder = false
-    @State private var folderName = ""
-    @State private var editingNote: MemoryNote?
-    @State private var editText = ""
-    @State private var editingFolder: MemoryFolder?
-
-    private var visibleNotes: [MemoryNote] { notes.filter { $0.folderId == selectedFolder } }
-    private var currentFolderName: String { selectedFolder.flatMap { id in folders.first(where: {$0.id == id})?.name } ?? "Toutes les notes" }
 
     var body: some View {
         ZStack {
             Term.background.ignoresSafeArea()
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Label("$ mémoire", systemImage: "brain.head.profile").font(Term.mono(18)).foregroundColor(Term.accent)
+                    Label("$ mémoire", systemImage: "brain.head.profile")
+                        .font(Term.mono(18))
+                        .foregroundColor(Term.accent)
                     Spacer()
-                    Button { showNewFolder = true; folderName = "" } label: { Label("Dossier", systemImage: "folder.badge.plus").font(Term.mono(11)) }.foregroundColor(Term.accent)
-                    Button("OK") { Haptics.play(.navigation); dismiss() }.font(Term.mono(14)).foregroundColor(Term.accent)
-                }
-                Text("Organise ta mémoire avec des dossiers et des notes. Syntax peut aussi créer, modifier, déplacer et supprimer ces éléments.")
-                    .font(Term.mono(11)).foregroundColor(Term.muted).fixedSize(horizontal: false, vertical: true)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        folderChip("Tout", id: nil)
-                        ForEach(folders) { folder in
-                            HStack(spacing: 4) {
-                                folderChip(folder.name, id: folder.id)
-                                Menu {
-                                    Button("Renommer", systemImage: "pencil") { editingFolder = folder; folderName = folder.name }
-                                    Button("Supprimer le dossier", systemImage: "trash", role: .destructive) { pendingFolderDelete = folder }
-                                } label: { Image(systemName: "ellipsis").font(.system(size: 12)).foregroundColor(Term.muted).padding(5) }
-                            }.padding(.trailing, 4).background(Term.panel).clipShape(Capsule())
-                        }
+                    Button("OK") {
+                        Haptics.play(.navigation)
+                        dismiss()
                     }
+                    .font(Term.mono(14))
+                    .foregroundColor(Term.accent)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(Term.accentSoft)
+                    .clipShape(Capsule())
                 }
+                Text("Syntax note de lui-même ce qui est utile à retenir de toi, le corrige quand ça change et l'oublie si tu le lui demandes. Tu peux aussi ajouter ou supprimer des notes ici.")
+                    .font(Term.mono(12))
+                    .foregroundColor(Term.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+
                 HStack(spacing: 8) {
-                    TextField("Ajouter une note…", text: $newText).font(Term.mono(13)).foregroundColor(Term.text).padding(11).background(Term.panel).clipShape(RoundedRectangle(cornerRadius: 10))
-                    Button { Task { await add() } } label: { Image(systemName: "plus").foregroundColor(Term.onAccent).frame(width: 40,height: 40).background(Term.accent).clipShape(RoundedRectangle(cornerRadius: 10)) }
-                        .disabled(newText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    TextField("ajouter une note…", text: $newText)
+                        .font(Term.mono(14))
+                        .foregroundColor(Term.text)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 10)
+                        .background(Term.panel)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Term.border, lineWidth: 1))
+                    Button {
+                        Haptics.play(.navigation)
+                        Task { await add() }
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundColor(Term.onAccent)
+                            .frame(width: 40, height: 40)
+                            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Term.accent))
+                    }
+                    .disabled(newText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .opacity(newText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.45 : 1)
+                    .accessibilityLabel("Ajouter la note")
                 }
-                if let error { Text(error).font(Term.mono(11)).foregroundColor(.orange) }
-                HStack { Text(currentFolderName).font(Term.mono(13)).foregroundColor(Term.text); Spacer(); Text("\(visibleNotes.count) note(s)").font(Term.mono(10)).foregroundColor(Term.muted) }
-                ScrollView {
-                    LazyVStack(spacing: 8) {
-                        ForEach(visibleNotes) { note in
-                            HStack(alignment: .top, spacing: 9) {
-                                Image(systemName: note.byAI ? "sparkles" : "person.fill").foregroundColor(Term.accent).font(.system(size: 11)).padding(.top, 3)
-                                Text(note.text).font(Term.mono(12)).foregroundColor(Term.text).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
-                                Menu {
-                                    Button("Modifier", systemImage: "pencil") { editingNote = note; editText = note.text }
-                                    if !folders.isEmpty {
-                                        Menu("Déplacer vers…") {
-                                            ForEach(folders) { f in Button(f.name) { Task { await move(note, to: f.id) } } }
-                                            Button("À la racine") { Task { await move(note, to: nil) } }
-                                        }
+
+                if let error {
+                    errorBanner(error)
+                }
+
+                if notes.isEmpty {
+                    Spacer(minLength: 10)
+                    VStack(spacing: 8) {
+                        Image(systemName: "brain.head.profile")
+                            .font(.system(size: 28))
+                            .foregroundColor(Term.muted)
+                        Text("Aucune note pour l'instant")
+                            .font(Term.mono(14))
+                            .foregroundColor(Term.text)
+                        Text("Parle-lui de toi (ton prénom, ton travail, tes goûts) : il notera ici ce qui compte.")
+                            .font(Term.mono(11))
+                            .foregroundColor(Term.muted)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(20)
+                    Spacer()
+                } else {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 8) {
+                            ForEach(notes) { note in
+                                HStack(alignment: .top, spacing: 10) {
+                                    Image(systemName: note.byAI ? "sparkles" : "person.fill")
+                                        .font(.system(size: 11, weight: .semibold))
+                                        .foregroundColor(Term.accent)
+                                        .frame(width: 14)
+                                        .padding(.top, 2)
+                                        .accessibilityLabel(note.byAI ? "Écrite par Syntax" : "Écrite par toi")
+                                    Text(note.text)
+                                        .font(Term.mono(13))
+                                        .foregroundColor(Term.text)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .textSelection(.enabled)
+                                    Button {
+                                        Haptics.play(.warning)
+                                        pendingDelete = note
+                                    } label: {
+                                        Image(systemName: "trash")
+                                            .font(.system(size: 12, weight: .semibold))
+                                            .foregroundColor(Term.danger)
+                                            .frame(width: 28, height: 28)
+                                            .background(Circle().fill(Term.danger.opacity(0.1)))
                                     }
-                                    Button("Supprimer", systemImage: "trash", role: .destructive) { pendingDelete = note }
-                                } label: { Image(systemName: "ellipsis.circle").foregroundColor(Term.muted).padding(4) }
-                            }.padding(12).background(Term.panel).clipShape(RoundedRectangle(cornerRadius: 11)).overlay(RoundedRectangle(cornerRadius: 11).stroke(Term.border, lineWidth: 1))
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel("Supprimer la note")
+                                }
+                                .padding(12)
+                                .background(Term.panel)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Term.border, lineWidth: 1))
+                            }
                         }
-                        if visibleNotes.isEmpty { Text("Aucune note dans ce dossier.").font(Term.mono(12)).foregroundColor(Term.muted).padding(24) }
+                        .padding(.bottom, 12)
                     }
                 }
-            }.padding(16)
+            }
+            .padding(16)
         }
         .task { await load() }
-        .alert("Créer un dossier", isPresented: $showNewFolder) { TextField("Nom du dossier", text: $folderName); Button("Créer") { Task { await createFolder() } }; Button("Annuler", role: .cancel) {} }
-        .alert("Renommer le dossier", isPresented: Binding(get: { editingFolder != nil }, set: { if !$0 { editingFolder = nil } })) { TextField("Nom", text: $folderName); Button("Enregistrer") { Task { await renameFolder() } }; Button("Annuler", role: .cancel) { editingFolder = nil } }
-        .alert("Modifier la note", isPresented: Binding(get: { editingNote != nil }, set: { if !$0 { editingNote = nil } })) { TextField("Contenu", text: $editText); Button("Enregistrer") { Task { await saveEditedNote() } }; Button("Annuler", role: .cancel) { editingNote = nil } }
-        .confirmationDialog("Supprimer cette note ?", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }), titleVisibility: .visible) { Button("Supprimer", role: .destructive) { if let n = pendingDelete { Task { await remove(n) } }; pendingDelete = nil } }
-        .confirmationDialog("Supprimer ce dossier ? Les notes seront conservées à la racine.", isPresented: Binding(get: { pendingFolderDelete != nil }, set: { if !$0 { pendingFolderDelete = nil } }), titleVisibility: .visible) { Button("Supprimer le dossier", role: .destructive) { if let f = pendingFolderDelete { Task { await deleteFolder(f) } }; pendingFolderDelete = nil } }
+        .confirmationDialog("Supprimer cette note ?", isPresented: Binding(
+            get: { pendingDelete != nil },
+            set: { if !$0 { pendingDelete = nil } }
+        ), titleVisibility: .visible) {
+            Button("Supprimer", role: .destructive) {
+                if let note = pendingDelete {
+                    pendingDelete = nil
+                    Task { await remove(note) }
+                }
+            }
+            Button("Annuler", role: .cancel) { pendingDelete = nil }
+        } message: {
+            Text("Elle ne sera plus utilisée par Syntax.")
+        }
     }
 
-    private func folderChip(_ title: String, id: String?) -> some View {
-        Button { selectedFolder = id } label: { Text(title).font(Term.mono(11)).foregroundColor(selectedFolder == id ? Term.onAccent : Term.text).padding(.horizontal, 12).padding(.vertical, 8).background(selectedFolder == id ? Term.accent : Term.panel).clipShape(Capsule()) }
+    private func errorBanner(_ message: String) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 11))
+            Text(message)
+                .font(Term.mono(12))
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .foregroundColor(.orange)
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.orange.opacity(0.1)))
     }
-    private func load() async { do { let r = try await API.send(NotesReply.self, "GET", "api/memory"); notes = r.notes; folders = r.folders ?? []; error = nil } catch { self.error = error.localizedDescription } }
-    private func add() async { let t = newText.trimmingCharacters(in: .whitespacesAndNewlines); guard !t.isEmpty else { return }; do { notes = try await API.send(NotesReply.self, "POST", "api/memory", body: ["text":t, "folderId":selectedFolder as Any? ?? NSNull()]).notes; newText = ""; ToastCenter.shared.show(.success, "Note ajoutée") } catch { self.error = error.localizedDescription } }
-    private func createFolder() async { do { folders = try await API.send(MemoryFoldersReply.self, "POST", "api/memory/folders", body: ["name":folderName]).folders; error = nil } catch let caughtError { self.error = caughtError.localizedDescription } }
-    private func renameFolder() async { guard let f = editingFolder else { return }; do { folders = try await API.send(MemoryFoldersReply.self, "PATCH", "api/memory/folders/" + f.id, body: ["name":folderName]).folders; editingFolder = nil } catch let caughtError { self.error = caughtError.localizedDescription } }
-    private func deleteFolder(_ f: MemoryFolder) async { do { let r = try await API.send(NotesReply.self, "DELETE", "api/memory/folders/" + f.id); notes = r.notes; folders = r.folders ?? []; if selectedFolder == f.id { selectedFolder = nil } } catch let caughtError { self.error = caughtError.localizedDescription } }
-    private func saveEditedNote() async { guard let n = editingNote else { return }; do { notes = try await API.send(NotesReply.self, "PUT", "api/memory/" + n.id, body: ["text":editText]).notes; editingNote = nil } catch let caughtError { self.error = caughtError.localizedDescription } }
-    private func move(_ n: MemoryNote, to folder: String?) async { do { notes = try await API.send(NotesReply.self, "PATCH", "api/memory/" + n.id, body: ["folderId":folder as Any? ?? NSNull()]).notes } catch let caughtError { self.error = caughtError.localizedDescription } }
-    private func remove(_ n: MemoryNote) async { do { notes = try await API.send(NotesReply.self, "DELETE", "api/memory/" + n.id).notes } catch let caughtError { self.error = caughtError.localizedDescription } }
+
+    private func load() async {
+        do {
+            notes = try await API.send(NotesReply.self, "GET", "api/memory").notes
+            error = nil
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func add() async {
+        let text = newText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        do {
+            notes = try await API.send(NotesReply.self, "POST", "api/memory", body: ["text": text]).notes
+            newText = ""
+            error = nil
+            ToastCenter.shared.show(.success, "Note ajoutée")
+            Haptics.play(.success)
+        } catch {
+            self.error = error.localizedDescription
+            Haptics.play(.error)
+        }
+    }
+
+    private func remove(_ note: MemoryNote) async {
+        do {
+            notes = try await API.send(NotesReply.self, "DELETE", "api/memory/" + note.id).notes
+            error = nil
+            ToastCenter.shared.show(.success, "Note supprimée")
+            Haptics.play(.success)
+        } catch {
+            self.error = error.localizedDescription
+            Haptics.play(.error)
+        }
+    }
 }
 
 /// Corbeille : conversations supprimées, récupérables pendant 30 jours.

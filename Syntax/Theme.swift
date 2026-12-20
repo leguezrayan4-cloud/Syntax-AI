@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// Style terminal de Syntax : accents jaunes, surfaces sombres (ou claires selon le thème).
+/// Identité Syntax : interface épurée, surfaces sobres et accent rouge.
 /// Les couleurs s'adaptent au mode d'apparence choisi dans les réglages.
 enum Term {
     private static func adaptive(light: UIColor, dark: UIColor) -> Color {
@@ -11,20 +11,20 @@ enum Term {
     }
 
     static let background = adaptive(
-        light: UIColor(red: 0.96, green: 0.96, blue: 0.97, alpha: 1),
-        dark: UIColor(red: 0.03, green: 0.04, blue: 0.06, alpha: 1)
+        light: UIColor(red: 0.97, green: 0.97, blue: 0.98, alpha: 1),
+        dark: UIColor(red: 0.035, green: 0.039, blue: 0.055, alpha: 1)
     )
     static let panel = adaptive(
         light: UIColor(red: 1.00, green: 1.00, blue: 1.00, alpha: 1),
-        dark: UIColor(red: 0.07, green: 0.09, blue: 0.13, alpha: 1)
+        dark: UIColor(red: 0.075, green: 0.082, blue: 0.105, alpha: 1)
     )
     static let panelElevated = adaptive(
         light: UIColor(red: 0.93, green: 0.94, blue: 0.96, alpha: 1),
-        dark: UIColor(red: 0.11, green: 0.13, blue: 0.18, alpha: 1)
+        dark: UIColor(red: 0.115, green: 0.125, blue: 0.155, alpha: 1)
     )
     static let border = adaptive(
         light: UIColor(red: 0.82, green: 0.84, blue: 0.88, alpha: 1),
-        dark: UIColor(red: 0.16, green: 0.20, blue: 0.26, alpha: 1)
+        dark: UIColor(red: 0.19, green: 0.20, blue: 0.24, alpha: 1)
     )
     static let text = adaptive(
         light: UIColor(red: 0.10, green: 0.12, blue: 0.16, alpha: 1),
@@ -34,7 +34,7 @@ enum Term {
         light: UIColor(red: 0.38, green: 0.42, blue: 0.49, alpha: 1),
         dark: UIColor(red: 0.50, green: 0.55, blue: 0.62, alpha: 1)
     )
-    /// Jaune du logo : version plus foncée en mode clair pour rester lisible.
+    /// Rouge Syntax : suffisamment contrasté en mode clair comme en mode sombre.
     static var accent: Color { AccentChoice.current.color }
     static var accentSoft: Color { accent.opacity(0.14) }
     static let onAccent = Color.black
@@ -44,8 +44,9 @@ enum Term {
     )
     static let danger = Color.red
 
+    /// Police système SF : lisible et proche des interfaces iOS modernes.
     static func mono(_ size: CGFloat = 15) -> Font {
-        .custom("JetBrainsMonoRoman-Regular", size: size)
+        .system(size: size, weight: .regular, design: .default)
     }
 }
 
@@ -55,35 +56,35 @@ struct ActionChipButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(Term.mono(11))
+            .font(.system(size: 12, weight: .medium))
             .foregroundColor(active ? Term.accent : Term.muted)
-            .padding(.horizontal, 9)
-            .padding(.vertical, 6)
+            .padding(.horizontal, 11)
+            .padding(.vertical, 7)
             .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(active ? Term.accentSoft : Term.panel.opacity(0.85))
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .stroke(active ? Term.accent.opacity(0.35) : Term.border.opacity(0.8), lineWidth: 1)
             )
             .opacity(configuration.isPressed ? 0.65 : 1)
     }
 }
 
-/// Bouton principal jaune du thème terminal.
+/// Bouton principal de l’identité Syntax.
 struct AccentButtonStyle: ButtonStyle {
     var enabled: Bool = true
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(Term.mono(14))
+            .font(.system(size: 15, weight: .semibold))
             .foregroundColor(Term.onAccent)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 11)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 13)
             .frame(maxWidth: .infinity)
             .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .fill(enabled ? Term.accent : Term.muted.opacity(0.35))
             )
             .opacity(configuration.isPressed ? 0.82 : 1)
@@ -92,7 +93,7 @@ struct AccentButtonStyle: ButtonStyle {
 }
 
 
-/// Couleur d'accent choisie dans les réglages (jaune = style terminal par défaut).
+/// Couleur d'accent choisie dans les réglages (rouge Syntax par défaut).
 enum AccentChoice: String, CaseIterable, Identifiable {
     case yellow, red, green, blue, purple, pink, white, black
 
@@ -125,6 +126,6 @@ enum AccentChoice: String, CaseIterable, Identifiable {
     }
 
     static var current: AccentChoice {
-        AccentChoice(rawValue: UserDefaults.standard.string(forKey: AppSettings.accentKey) ?? "") ?? .yellow
+        AccentChoice(rawValue: UserDefaults.standard.string(forKey: AppSettings.accentKey) ?? "") ?? .red
     }
 }

@@ -144,6 +144,15 @@ struct SyntaxApp: App {
             AppSettings.openLastChatKey: true,
             ToastCenter.enabledKey: true,
         ])
+        // Migration visuelle : le jaune historique devient le rouge officiel de Syntax.
+        if UserDefaults.standard.string(forKey: AppSettings.accentKey) == nil ||
+            UserDefaults.standard.string(forKey: AppSettings.accentKey) == "yellow" {
+            UserDefaults.standard.set(AccentChoice.red.rawValue, forKey: AppSettings.accentKey)
+        }
+        if UserDefaults.standard.string(forKey: AppSettings.styleKey) == nil ||
+            UserDefaults.standard.string(forKey: AppSettings.styleKey) == "terminal" {
+            UserDefaults.standard.set("classique", forKey: AppSettings.styleKey)
+        }
         BundledFonts.register()
     }
     @AppStorage(AppSettings.appearanceKey) private var appearanceRaw = AppearanceMode.system.rawValue
@@ -164,7 +173,7 @@ struct SyntaxApp: App {
 struct RootView: View {
     @ObservedObject var app: AppModel
     @AppStorage(AppSettings.appearanceKey) private var appearanceRaw = AppearanceMode.system.rawValue
-    @AppStorage(AppSettings.accentKey) private var accentRaw = AccentChoice.yellow.rawValue
+    @AppStorage(AppSettings.accentKey) private var accentRaw = AccentChoice.red.rawValue
 
     var body: some View {
         ZStack {

@@ -9,7 +9,7 @@ enum AppSettings {
     static let openLastChatKey = "openLastChat"
     static let speechSpeedKey = "speechSpeed"
     static let accentKey = "accentChoice"
-    /// « terminal » (défaut) : messages en ligne `$`. « classique » : bulles.
+    /// « classique » : conversation épurée, style moderne Syntax.
     static let styleKey = "chatStyle"
     static let replyTierKey = "replyTier"
 }
@@ -228,8 +228,8 @@ struct SettingsView: View {
     @AppStorage(AppSettings.speechSpeedKey) private var speechSpeedRaw = SpeechSpeed.normal.rawValue
     @AppStorage("tutorialSeen") private var tutorialSeen = true
     @State private var showTasks = false
-    @AppStorage(AppSettings.accentKey) private var accentRaw = AccentChoice.yellow.rawValue
-    @AppStorage(AppSettings.styleKey) private var styleRaw = "terminal"
+    @AppStorage(AppSettings.accentKey) private var accentRaw = AccentChoice.red.rawValue
+    @AppStorage(AppSettings.styleKey) private var styleRaw = "classique"
 
     private var selectedFont: AIFont { AIFont(rawValue: aiFontRaw) ?? .nunito }
     private var appearance: AppearanceMode { AppearanceMode(rawValue: appearanceRaw) ?? .system }
@@ -238,8 +238,8 @@ struct SettingsView: View {
     /// En-tête des réglages : reste affiché en haut, même en bas de la liste.
     private var settingsHeader: some View {
             HStack {
-                Label("$ réglages", systemImage: "gearshape.fill")
-                    .font(Term.mono(18))
+                Label("Réglages", systemImage: "gearshape.fill")
+                    .font(.system(size: 19, weight: .semibold))
                     .foregroundColor(Term.accent)
                 Spacer()
                 Button("OK") {
@@ -484,20 +484,20 @@ struct SettingsView: View {
 
     private var fontSection: some View {
         VStack(alignment: .leading, spacing: 18) {
-        section("// style des messages") {
+        section("Style de conversation") {
             HStack(spacing: 8) {
-                choiceChip(title: "100% terminal", icon: nil, selected: styleRaw == "terminal") {
-                    styleRaw = "terminal"
-                }
-                choiceChip(title: "classique", icon: nil, selected: styleRaw == "classique") {
+                choiceChip(title: "Conversation Syntax", icon: "bubble.left.and.bubble.right", selected: styleRaw == "classique") {
                     styleRaw = "classique"
+                }
+                choiceChip(title: "Terminal", icon: "terminal", selected: styleRaw == "terminal") {
+                    styleRaw = "terminal"
                 }
                 Spacer()
             }
             .padding(14)
         }
 
-        section("// couleur d'accent") {
+        section("Couleur de Syntax") {
             HStack(spacing: 12) {
                 ForEach(AccentChoice.allCases) { c in
                     Button { accentRaw = c.rawValue } label: {

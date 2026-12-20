@@ -126,7 +126,7 @@ struct MainView: View {
                 .zIndex(3)
             }
         }
-        .animation(.spring(response: 0.32, dampingFraction: 0.9), value: showDrawer)
+        .animation(.spring(response: 0.38, dampingFraction: 0.88), value: showDrawer)
         .simultaneousGesture(
             DragGesture(minimumDistance: 30)
                 .onEnded { v in
@@ -281,10 +281,10 @@ struct MainView: View {
                 dismissKeyboard()
                 withAnimation(.easeOut(duration: 0.2)) { showDrawer.toggle() }
             } label: {
-                Text("≡").font(Term.mono(20)).foregroundColor(Term.text)
-                    .font(.system(size: 18, weight: .medium))
+                Image(systemName: "line.3.horizontal")
+                    .font(.system(size: 19, weight: .medium))
                     .foregroundColor(Term.text)
-                    .frame(width: 34, height: 34)
+                    .frame(width: 38, height: 38)
                     .contentShape(Rectangle())
             }
             .accessibilityLabel("Ouvrir le panneau des conversations")
@@ -324,10 +324,10 @@ struct MainView: View {
                 Haptics.play(.navigation)
                 vm.newChat()
             } label: {
-                Text("+").font(Term.mono(20)).foregroundColor(Term.text)
-                    .font(.system(size: 16, weight: .medium))
+                Image(systemName: "square.and.pencil")
+                    .font(.system(size: 18, weight: .medium))
                     .foregroundColor(Term.muted)
-                    .frame(width: 30, height: 32)
+                    .frame(width: 38, height: 38)
                     .contentShape(Rectangle())
             }
             .accessibilityLabel("Nouvelle conversation")
@@ -336,17 +336,18 @@ struct MainView: View {
             Menu {
                 headerMenu
             } label: {
-                Text("⋯").font(Term.mono(20)).foregroundColor(Term.text)
+                Image(systemName: "ellipsis")
                     .font(.system(size: 19, weight: .medium))
                     .foregroundColor(Term.text)
-                    .frame(width: 32, height: 32)
+                    .frame(width: 38, height: 38)
                     .contentShape(Rectangle())
             }
             .accessibilityLabel("Options de la conversation")
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .background(Term.panel.ignoresSafeArea(.container, edges: .top))
+        .padding(.vertical, 11)
+        .background(.ultraThinMaterial)
+        .background(Term.panel.opacity(0.94).ignoresSafeArea(.container, edges: .top))
         .overlay(Rectangle().fill(Term.border).frame(height: 1), alignment: .bottom)
     }
 
@@ -450,8 +451,7 @@ struct MainView: View {
                                     Task { await vm.retry(messageID: msg.id) }
                                 },
                                 onSpeak: { toggleSpeak(msg) },
-                                onToggleActivity: { aid in toggleActivity(msg.id, aid: aid) },
-                                onSubmitInteractive: { answer in vm.input = answer; vm.send(); scrollRequest += 1 }
+                                onToggleActivity: { aid in toggleActivity(msg.id, aid: aid) }
                             )
                             .id(msg.id)
                             .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 6)), removal: .opacity))
@@ -1063,7 +1063,7 @@ struct MainView: View {
 /// Un message : l'utilisateur à droite dans une bulle, Syntax à gauche sans bulle.
 /// Les options sont affichées sous chaque message (et aussi au menu « … » pour l'IA).
 struct MessageView: View {
-    @AppStorage(AppSettings.styleKey) private var styleRaw = "terminal"
+    @AppStorage(AppSettings.styleKey) private var styleRaw = "classique"
     let message: Message
     let aiFont: AIFont
     let scale: CGFloat
@@ -1076,7 +1076,6 @@ struct MessageView: View {
     let onRetry: () -> Void
     let onSpeak: () -> Void
     let onToggleActivity: (String) -> Void
-    let onSubmitInteractive: (String) -> Void
 
     var body: some View {
         if message.role == "user" {
@@ -1142,9 +1141,9 @@ struct MessageView: View {
                     .padding(.horizontal, 13)
                     .padding(.vertical, 10)
                     .background(Term.panel)
-                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
                             .stroke(message.queued ? Term.accent.opacity(0.7) : Term.accent.opacity(0.35),
                                     style: StrokeStyle(lineWidth: 1, dash: message.queued ? [4, 3] : []))
                     )
@@ -1200,23 +1199,15 @@ struct MessageView: View {
             // Le menu contextuel (copier/réessayer/lecture) est posé ici, pas sur tout le
             // message : un appui long sur le journal d'activité ne doit pas l'ouvrir.
             if !message.text.isEmpty {
-                let interactive = SyntaxInteractiveBlock(text: message.text)
-                VStack(alignment: .leading, spacing: 12) {
-                    let renderedText = interactive?.visibleText ?? message.text
-                    if !renderedText.isEmpty {
-                        MarkdownView(text: renderedText, font: aiFont, scale: scale, trailingCursor: showsAnswerCursor)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
-                            .contextMenu {
-                                Button { onCopy() } label: { Label("Copier", systemImage: "doc.on.doc") }
-                                Button { onRetry() } label: { Label("Réessayer", systemImage: "arrow.clockwise") }.disabled(busy)
-                                Button { onSpeak() } label: { Label("Lecture à voix haute", systemImage: "speaker.wave.2.fill") }
-                            }
+                MarkdownView(text: message.text, font: aiFont, scale: scale, trailingCursor: showsAnswerCursor)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .contextMenu {
+                        Button { onCopy() } label: { Label("Copier", systemImage: "doc.on.doc") }
+                        Button { onRetry() } label: { Label("Réessayer", systemImage: "arrow.clockwise") }
+                            .disabled(busy)
+                        Button { onSpeak() } label: { Label("Lecture à voix haute", systemImage: "speaker.wave.2.fill") }
                     }
-                    if let interactive {
-                        SyntaxInteractiveView(payload: interactive.payload, onSubmit: onSubmitInteractive)
-                    }
-                }
             }
 
             // Les boutons n'apparaissent qu'une fois la réponse complète : pendant que ce
