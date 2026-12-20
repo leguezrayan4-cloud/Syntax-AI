@@ -22,6 +22,10 @@ struct MainView: View {
     @State private var showSearch = false
     @State private var searchTarget: UUID?
     @State private var isNearBottom = true
+    /// Vrai dès que l'utilisateur remonte à la main dans la conversation : on arrête alors de
+    /// le suivre pendant l'écriture de l'IA, jusqu'à ce qu'il redescende lui-même tout en bas.
+    @State private var userDetached = false
+    @State private var lastMessageCount = 0
 
     @State private var editingMessageID: UUID?
     @State private var editText = ""
@@ -418,7 +422,16 @@ struct MainView: View {
             .onPreferenceChange(ScrollBottomDistanceKey.self) { distance in
                 // On considère qu'on est « en bas » avec une petite marge de tolérance.
                 isNearBottom = distance < 120
+                // Revenu tout en bas de lui-même : on reprend le suivi automatique.
+                if distance < 8 { userDetached = false }
             }
+            // Un doigt qui fait remonter le contenu = l'utilisateur lit plus haut : on le laisse tranquille.
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 8)
+                    .onChanged { value in
+                        if value.translation.height > 6 { userDetached = true }
+                    }
+            )
             .scrollDismissesKeyboard(.interactively)
             .onTapGesture { dismissKeyboard() }
             // Pendant le streaming (texte, réflexion, activités) : on ne suit que si l'utilisateur
@@ -430,9 +443,27 @@ struct MainView: View {
             .onChange(of: streamingActivitiesCount) { _ in scrollToBottom(proxy) }
             // Évènements discrets (nouveau message envoyé, nouvelle génération, changement de chat) :
             // on force le défilement, c'est une action volontaire de l'utilisateur.
-            .onChange(of: vm.streamingID) { _ in isNearBottom = true; scrollToBottom(proxy, force: true) }
-            .onChange(of: vm.messages.count) { _ in isNearBottom = true; scrollToBottom(proxy, force: true) }
-            .onChange(of: vm.currentSessionToken) { _ in isNearBottom = true; scrollToBottom(proxy, force: true) }
+            // Seul l'envoi d'un message par l'utilisateur force le défilement. Le début ou la fin
+            // d'une génération, l'ajout de la bulle de réponse ou un rechargement ne téléportent jamais.
+            .onChange(of: vm.messages.count) { newCount in
+                let added = newCount > lastMessageCount
+                lastMessageCount = newCount
+                // Bulle utilisateur ajoutée, ou bulle de réponse qui la suit immédiatement.
+                let afterUserSend = vm.messages.last?.role == "user"
+                    || (vm.messages.last?.role == "assistant" && vm.messages.dropLast().last?.role == "user"
+                        && vm.messages.last?.text.isEmpty == true)
+                if added, afterUserSend {
+                    userDetached = false
+                    isNearBottom = true
+                    scrollToBottom(proxy, force: true)
+                }
+            }
+            .onChange(of: vm.currentSessionToken) { _ in
+                lastMessageCount = vm.messages.count
+                userDetached = false
+                isNearBottom = true
+                scrollToBottom(proxy, force: true)
+            }
             .onChange(of: searchTarget) { id in
                 if let id { withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo(id, anchor: .center) } }
             }
@@ -466,7 +497,7 @@ struct MainView: View {
     /// Sauf si `force`, ne défile que si l'utilisateur n'a pas remonté manuellement
     /// dans la conversation (pour ne jamais le téléporter en bas malgré lui).
     private func scrollToBottom(_ proxy: ScrollViewProxy, force: Bool = false) {
-        guard force || isNearBottom else { return }
+        guard force || (isNearBottom && !userDetached) else { return }
         guard let id = vm.streamingID ?? vm.messages.last?.id else { return }
         withAnimation(.easeOut(duration: 0.15)) {
             proxy.scrollTo(id, anchor: .bottom)
