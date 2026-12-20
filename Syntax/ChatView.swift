@@ -1,6 +1,16 @@
 import SwiftUI
 import UIKit
 
+/// Distance entre le bas du contenu de la conversation et le bas de la zone visible.
+/// Sert à savoir si l'utilisateur est resté en bas (suivi automatique du streaming)
+/// ou s'il est remonté lire l'historique (aucune téléportation).
+private struct ScrollBottomDistanceKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
+    }
+}
+
 /// Écran principal : en-tête avec le nom de la conversation, messages, file d'attente,
 /// lecture vocale, saisie et dictée avec forme d'onde (comme l'ancienne version).
 struct MainView: View {
@@ -21,11 +31,13 @@ struct MainView: View {
     @State private var showTrash = false
     @State private var showSearch = false
     @State private var searchTarget: UUID?
-    @State private var isNearBottom = true
-    /// Vrai dès que l'utilisateur remonte à la main dans la conversation : on arrête alors de
-    /// le suivre pendant l'écriture de l'IA, jusqu'à ce qu'il redescende lui-même tout en bas.
-    @State private var userDetached = false
-    @State private var lastMessageCount = 0
+    /// Incrémenté sur une action volontaire (envoi, modification, réessai) : recolle en bas
+    /// même si l'utilisateur lisait l'historique. Les mises à jour du streaming, elles,
+    /// ne forcent jamais le défilement.
+    @State private var scrollRequest = 0
+    /// L'utilisateur est resté en bas : les nouveaux mots suivent. Dès qu'il remonte
+    /// dans l'historique, le suivi s'arrête (aucune téléportation) jusqu'à son retour en bas.
+    @State private var stickToBottom = true
 
     @State private var editingMessageID: UUID?
     @State private var editText = ""
@@ -377,104 +389,78 @@ struct MainView: View {
     // MARK: - Messages
 
     private var messagesList: some View {
-        ScrollViewReader { proxy in
-            GeometryReader { outerGeo in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 18) {
-                    if vm.messages.isEmpty {
-                        emptyState
+        GeometryReader { outer in
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 18) {
+                        if vm.messages.isEmpty {
+                            emptyState
+                        }
+                        ForEach(vm.messages) { msg in
+                            MessageView(
+                                message: msg,
+                                aiFont: aiFont,
+                                scale: textSize.scale,
+                                showCursor: vm.isWriting && msg.id == vm.streamingID && msg.role == "assistant",
+                                speaking: speech.speakingID == msg.id,
+                                busy: vm.isWriting,
+                                isEditing: editingMessageID == msg.id,
+                                onCopy: { copyMessage(msg.text) },
+                                onEdit: { startEditing(msg) },
+                                onRetry: {
+                                    Haptics.play(.navigation)
+                                    scrollRequest += 1
+                                    Task { await vm.retry(messageID: msg.id) }
+                                },
+                                onSpeak: { toggleSpeak(msg) },
+                                onToggleActivity: { aid in toggleActivity(msg.id, aid: aid) }
+                            )
+                            .id(msg.id)
+                        }
                     }
-                    ForEach(vm.messages) { msg in
-                        MessageView(
-                            message: msg,
-                            aiFont: aiFont,
-                            scale: textSize.scale,
-                            showCursor: vm.isWriting && msg.id == vm.streamingID && msg.role == "assistant",
-                            speaking: speech.speakingID == msg.id,
-                            busy: vm.isWriting,
-                            isEditing: editingMessageID == msg.id,
-                            onCopy: { copyMessage(msg.text) },
-                            onEdit: { startEditing(msg) },
-                            onRetry: {
-                                Haptics.play(.navigation)
-                                Task { await vm.retry(messageID: msg.id) }
-                            },
-                            onSpeak: { toggleSpeak(msg) },
-                            onToggleReasoning: { toggleReasoning(msg.id) },
-                            onToggleActivity: { aid in toggleActivity(msg.id, aid: aid) }
-                        )
-                        .id(msg.id)
-                    }
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    // Distance entre le bas du contenu et le bas de l'écran : négative ou
+                    // nulle quand on est en bas, positive quand on a remonté l'historique.
+                    .background(
+                        GeometryReader { geo in
+                            Color.clear.preference(
+                                key: ScrollBottomDistanceKey.self,
+                                value: geo.frame(in: .named("messagesScroll")).maxY - outer.size.height
+                            )
+                        }
+                    )
                 }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-                .background(
-                    GeometryReader { innerGeo in
-                        Color.clear.preference(
-                            key: ScrollBottomDistanceKey.self,
-                            value: innerGeo.frame(in: .named("chatScroll")).maxY - outerGeo.size.height
-                        )
-                    }
+                .coordinateSpace(name: "messagesScroll")
+                .scrollDismissesKeyboard(.interactively)
+                // Geste de l'utilisateur vers le bas (il remonte l'historique) : on arrête
+                // de suivre la génération, les mots suivants ne le ramènent pas en bas.
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 10)
+                        .onChanged { value in
+                            if value.translation.height > 8 && stickToBottom { stickToBottom = false }
+                        }
                 )
-            }
-            .coordinateSpace(name: "chatScroll")
-            .onPreferenceChange(ScrollBottomDistanceKey.self) { distance in
-                // On considère qu'on est « en bas » avec une petite marge de tolérance.
-                isNearBottom = distance < 120
-                // Revenu tout en bas de lui-même : on reprend le suivi automatique.
-                if distance < 8 { userDetached = false }
-            }
-            // Un doigt qui fait remonter le contenu = l'utilisateur lit plus haut : on le laisse tranquille.
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 8)
-                    .onChanged { value in
-                        if value.translation.height > 6 { userDetached = true }
-                    }
-            )
-            .scrollDismissesKeyboard(.interactively)
-            .onTapGesture { dismissKeyboard() }
-            // Pendant le streaming (texte, réflexion, activités) : on ne suit que si l'utilisateur
-            // n'a pas remonté manuellement, pour ne jamais le téléporter en bas malgré lui.
-            .onChange(of: vm.messages.last?.text) { _ in scrollToBottom(proxy) }
-            .onChange(of: vm.messages.last?.reasoning) { _ in scrollToBottom(proxy) }
-            .onChange(of: streamingText) { _ in scrollToBottom(proxy) }
-            .onChange(of: streamingReasoning) { _ in scrollToBottom(proxy) }
-            .onChange(of: streamingActivitiesCount) { _ in scrollToBottom(proxy) }
-            // Évènements discrets (nouveau message envoyé, nouvelle génération, changement de chat) :
-            // on force le défilement, c'est une action volontaire de l'utilisateur.
-            // Seul l'envoi d'un message par l'utilisateur force le défilement. Le début ou la fin
-            // d'une génération, l'ajout de la bulle de réponse ou un rechargement ne téléportent jamais.
-            .onChange(of: vm.messages.count) { newCount in
-                let added = newCount > lastMessageCount
-                lastMessageCount = newCount
-                // Bulle utilisateur ajoutée, ou bulle de réponse qui la suit immédiatement.
-                let afterUserSend = vm.messages.last?.role == "user"
-                    || (vm.messages.last?.role == "assistant" && vm.messages.dropLast().last?.role == "user"
-                        && vm.messages.last?.text.isEmpty == true)
-                if added, afterUserSend {
-                    userDetached = false
-                    isNearBottom = true
-                    scrollToBottom(proxy, force: true)
+                .onPreferenceChange(ScrollBottomDistanceKey.self) { distance in
+                    // Retour en bas : le suivi reprend.
+                    if distance < 40 && !stickToBottom { stickToBottom = true }
                 }
-            }
-            .onChange(of: vm.currentSessionToken) { _ in
-                lastMessageCount = vm.messages.count
-                userDetached = false
-                isNearBottom = true
-                scrollToBottom(proxy, force: true)
-            }
-            .onChange(of: searchTarget) { id in
-                if let id { withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo(id, anchor: .center) } }
-            }
+                .onTapGesture { dismissKeyboard() }
+                .onChange(of: vm.messages.last?.text) { _ in scrollToBottom(proxy) }
+                .onChange(of: vm.messages.last?.reasoning) { _ in scrollToBottom(proxy) }
+                .onChange(of: streamingText) { _ in scrollToBottom(proxy) }
+                .onChange(of: streamingReasoning) { _ in scrollToBottom(proxy) }
+                .onChange(of: streamingActivitiesSignature) { _ in scrollToBottom(proxy) }
+                .onChange(of: vm.streamingID) { _ in scrollToBottom(proxy) }
+                .onChange(of: vm.messages.count) { _ in scrollToBottom(proxy) }
+                .onChange(of: scrollRequest) { _ in scrollToBottom(proxy, force: true) }
+                .onChange(of: vm.currentSessionToken) { _ in scrollToBottom(proxy, force: true) }
+                .onChange(of: searchTarget) { id in
+                    if let id { withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo(id, anchor: .center) } }
+                }
             }
         }
-    }
-
-    /// Mesure la distance entre le bas du contenu et le bas de la zone visible.
-    private struct ScrollBottomDistanceKey: PreferenceKey {
-        static var defaultValue: CGFloat = 0
-        static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
     }
 
     private var streamingText: String? {
@@ -487,21 +473,25 @@ struct MainView: View {
         return vm.messages.first { $0.id == id }?.reasoning
     }
 
-    private var streamingActivitiesCount: Int {
-        guard let id = vm.streamingID else { return 0 }
-        return vm.messages.first { $0.id == id }?.activities.count ?? 0
+    /// Signature des activités du message en cours (réflexion, outils, sous-étapes) :
+    /// change à chaque ligne ajoutée, terminée, dépliée ou complétée.
+    private var streamingActivitiesSignature: String {
+        guard let id = vm.streamingID,
+              let msg = vm.messages.first(where: { $0.id == id }) else { return "" }
+        return msg.activities.map { a in
+            "\(a.id):\(a.running ? 1 : 0):\(a.expanded ? 1 : 0):\(a.sublines.count):\(a.text.count):\(a.args.count):\(a.result.count)"
+        }.joined(separator: "|")
     }
 
     /// Fait défiler vers la réponse en cours de streaming si elle existe (même
     /// lorsqu'un message mis en file d'attente la suit), sinon vers le dernier message.
-    /// Sauf si `force`, ne défile que si l'utilisateur n'a pas remonté manuellement
-    /// dans la conversation (pour ne jamais le téléporter en bas malgré lui).
+    /// `force` sert aux actions volontaires (envoi, changement de chat) : on recolle en bas.
+    /// Pendant le streaming, on ne bouge plus si l'utilisateur lit l'historique.
     private func scrollToBottom(_ proxy: ScrollViewProxy, force: Bool = false) {
-        guard force || (isNearBottom && !userDetached) else { return }
+        guard force || stickToBottom else { return }
+        if force { stickToBottom = true }
         guard let id = vm.streamingID ?? vm.messages.last?.id else { return }
-        withAnimation(.easeOut(duration: 0.15)) {
-            proxy.scrollTo(id, anchor: .bottom)
-        }
+        proxy.scrollTo(id, anchor: .bottom)
     }
 
     private var emptyState: some View {
@@ -521,6 +511,7 @@ struct MainView: View {
                         Haptics.play(.navigation)
                         vm.input = starter
                         vm.send()
+                        scrollRequest += 1
                     } label: {
                         Text(starter)
                             .font(Term.mono(12))
@@ -544,11 +535,6 @@ struct MainView: View {
         .padding(.top, 28)
     }
 
-
-    private func toggleReasoning(_ id: UUID) {
-        vm.toggleReasoning(id)
-        Haptics.play(.navigation)
-    }
 
     private func toggleActivity(_ messageID: UUID, aid: String) {
         vm.toggleActivity(messageID, activityID: aid)
@@ -772,9 +758,11 @@ struct MainView: View {
             .buttonStyle(.plain)
             .accessibilityLabel(dictation.isRecording ? "Arrêter la dictée" : "Dicter le message")
 
-            // Une génération est en cours dans ce chat : le bouton d'arrêt remplace entièrement
-            // le bouton d'envoi (au lieu de s'afficher à côté), pour éviter toute confusion.
-            if vm.isWriting {
+            // Dans ce chat, pendant une génération : le bouton d'arrêt remplace celui d'envoi.
+            // Exception : pendant la modification d'un message, l'envoi reste là pour
+            // valider la modification (le serveur arrête alors proprement la génération).
+            // Hors génération : envoi (ou mise en file d'attente si un autre chat génère).
+            if vm.isWriting && editingMessageID == nil {
                 Button { vm.stopGeneration() } label: {
                     ZStack {
                         Circle().fill(Term.danger.opacity(0.14))
@@ -788,7 +776,6 @@ struct MainView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Arrêter la génération")
             } else {
-                // Envoi, uniquement quand aucune génération n'est en cours.
                 Button(action: sendCurrent) {
                     ZStack {
                         Circle().fill(canSend ? Term.accent : Term.panelElevated)
@@ -867,6 +854,7 @@ struct MainView: View {
         inputFocused = false
         Haptics.play(.navigation)
         vm.send()
+        scrollRequest += 1
         dictationBase = ""
         dictation.resetTranscript()
     }
@@ -880,6 +868,7 @@ struct MainView: View {
         vm.input = ""
         inputFocused = false
         Haptics.play(.navigation)
+        scrollRequest += 1
         Task { await vm.editAndResend(messageID: id, text: text) }
     }
 }
@@ -898,7 +887,6 @@ struct MessageView: View {
     let onEdit: () -> Void
     let onRetry: () -> Void
     let onSpeak: () -> Void
-    let onToggleReasoning: () -> Void
     let onToggleActivity: (String) -> Void
 
     var body: some View {
@@ -958,44 +946,34 @@ struct MessageView: View {
 
     // MARK: Réponses de Syntax
 
-    /// Réflexion en cours : pendant l'attente du premier contenu, ou tant que la
-    /// réflexion streame (spinner à droite de « Syntax réfléchit »).
-    private var isThinking: Bool {
-        guard showCursor else { return false }
-        if !message.reasoning.isEmpty { return !message.reasoningDone }
-        return message.text.isEmpty && !message.activities.contains { $0.running && $0.label != writingActivityLabel }
-    }
-
     /// Curseur d'écriture : seulement pendant que la réponse s'écrit réellement
     /// (jamais pendant une réflexion ou un outil en cours).
     private var showsAnswerCursor: Bool {
-        showCursor && !isThinking && !message.activities.contains { $0.running && $0.label != writingActivityLabel }
+        showCursor && !message.activities.contains { $0.running }
     }
 
     private var assistantMessage: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            // Avant le tout premier contenu (ni réflexion, ni outil, ni texte) : indicateur simple.
-            // Dès que la réflexion démarre, elle devient sa propre ligne d'activité ci-dessous.
-            if message.activities.isEmpty && message.text.isEmpty && showCursor {
-                ReasoningLine(thinking: true, expanded: false, text: "", onTap: {})
-            }
-
-            // Journal d'activité style terminal (outils…) : chaque ligne est cliquable
-            // pour déplier les paramètres et le résultat.
+        VStack(alignment: .leading, spacing: 8) {
+            // Journal d'activité style terminal : « Réflexion » et outils, dans l'ordre.
+            // Chaque ligne est cliquable et se déplie : texte de la réflexion, sous-étapes
+            // (ex. « site visité : … »), paramètres et résultat d'un outil.
+            // La réflexion n'apparaît jamais dans le corps de la réponse.
             if !message.activities.isEmpty {
-                TerminalActivityLog(activities: message.activities, animated: showCursor, onToggle: onToggleActivity)
+                TerminalActivityLog(activities: message.activities, onToggle: onToggleActivity)
             }
 
-            // Réponse (police IA appliquée uniquement ici), rendue en Markdown complet
-            // (titres, gras/italique, code, listes, citations, liens, tableaux…) ;
-            // curseur à droite du tout dernier bloc pendant l'écriture.
+            // Réponse (police IA appliquée uniquement ici) ; curseur à droite pendant l'écriture.
             if !message.text.isEmpty {
-                MarkdownView(text: message.text, font: aiFont, scale: scale, trailingCursor: showsAnswerCursor)
+                answerText
+                    .font(aiFont.font(size: 17 * scale))
+                    .foregroundColor(Term.text)
+                    .lineSpacing(4)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
 
             if !message.text.isEmpty {
                 assistantActions
-                    .padding(.top, 8)
             }
         }
         .contextMenu {
@@ -1004,6 +982,11 @@ struct MessageView: View {
                 .disabled(busy)
             Button { onSpeak() } label: { Label("Lecture à voix haute", systemImage: "speaker.wave.2.fill") }
         }
+    }
+
+    /// Texte de la réponse, suivi du curseur bloc uniquement pendant l'écriture.
+    private var answerText: Text {
+        Text(message.text) + Text(showsAnswerCursor ? " ▌" : "").foregroundColor(Term.accent)
     }
 
     private var assistantActions: some View {
@@ -1052,13 +1035,12 @@ struct MessageView: View {
     }
 }
 
-/// Journal des outils / étapes d'une réponse, façon terminal : chaque ligne apparaît
-/// avec un léger glissement et un fondu, puis se résout (✓ ou ✗) en direct.
+/// Journal d'activité d'une réponse, façon terminal : lignes reliées (`├─`/`└─`) qui
+/// apparaissent avec un léger glissement et se résolvent en direct (spinner → ✓/✗).
+/// Une ligne dépliée montre le texte de la réflexion ou, pour un outil, ses sous-étapes
+/// (ex. « site visité : … »), ses paramètres et son résultat.
 struct TerminalActivityLog: View {
     let activities: [Activity]
-    /// Vrai pendant le direct : les lignes se révèlent en balayage. Faux pour l'historique
-    /// (messages rechargés), qui s'affiche tout de suite, sans rejouer l'animation.
-    var animated: Bool = true
     let onToggle: (String) -> Void
 
     var body: some View {
@@ -1067,7 +1049,6 @@ struct TerminalActivityLog: View {
                 TerminalActivityLine(
                     activity: activity,
                     isLast: index == activities.count - 1,
-                    animated: animated,
                     onTap: { onToggle(activity.id) }
                 )
             }
@@ -1076,24 +1057,32 @@ struct TerminalActivityLog: View {
     }
 }
 
-/// Une activité (outil) : spinner pendant l'exécution, ✓ ou ✗ à la fin.
-/// Un tap déplie les paramètres et le résultat, comme dans un terminal.
+/// Une activité (réflexion ou outil) : spinner pendant l'exécution, ✓ ou ✗ à la fin.
+/// Un tap la déplie pour lire la réflexion ou voir les détails de l'outil.
 struct TerminalActivityLine: View {
     let activity: Activity
     let isLast: Bool
-    let animated: Bool
     let onTap: () -> Void
-    @State private var visible: Bool
+    @State private var visible = false
 
-    init(activity: Activity, isLast: Bool, animated: Bool = true, onTap: @escaping () -> Void) {
-        self.activity = activity
-        self.isLast = isLast
-        self.animated = animated
-        self.onTap = onTap
-        _visible = State(initialValue: !animated)
+    private var isReasoning: Bool { activity.kind == .reasoning }
+
+    private var hasDetails: Bool {
+        if isReasoning { return !activity.text.isEmpty }
+        return !activity.args.isEmpty || !activity.result.isEmpty || !activity.sublines.isEmpty
     }
 
-    private var hasDetails: Bool { !activity.args.isEmpty || !activity.result.isEmpty || !activity.subs.isEmpty }
+    private var title: String { activity.label + (activity.running ? "…" : "") }
+
+    private var titleColor: Color {
+        if activity.failed { return Term.danger }
+        return activity.running ? Term.text : Term.muted
+    }
+
+    private var iconColor: Color {
+        if activity.failed { return Term.danger }
+        return activity.running || isReasoning ? Term.accent : Term.muted
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -1102,18 +1091,11 @@ struct TerminalActivityLine: View {
                     Text(isLast ? "└─" : "├─")
                         .foregroundColor(Term.accent.opacity(0.7))
                     status
-                    ActivityLabel(
-                        text: activity.label,
-                        running: activity.running && !activity.failed,
-                        animated: animated,
-                        baseColor: activity.failed ? Term.danger : Term.muted
-                    )
-                    .lineLimit(2)
-                    if let ms = activity.durationMs, !activity.running, ms >= 100 {
-                        Text(formatActivityDuration(ms))
-                            .font(Term.mono(10))
-                            .foregroundColor(Term.muted.opacity(0.6))
-                    }
+                    ActivityIcon(key: activity.icon, fallback: isReasoning ? "brain" : "wrench.and.screwdriver")
+                        .foregroundColor(iconColor)
+                    Text(title)
+                        .foregroundColor(titleColor)
+                        .lineLimit(2)
                     if hasDetails {
                         Text(activity.expanded ? "▾" : "▸")
                             .foregroundColor(Term.muted)
@@ -1125,44 +1107,35 @@ struct TerminalActivityLine: View {
             }
             .buttonStyle(.plain)
             .disabled(!hasDetails)
-            .accessibilityLabel(activity.label)
+            .accessibilityLabel(title)
+
+            // Réflexion en cours : aperçu sur une ligne accroché à la ligne « Réflexion »,
+            // jamais dans le corps de la réponse.
+            if isReasoning, activity.running, !activity.expanded, !activity.text.isEmpty {
+                Text(livePreview(activity.text))
+                    .font(Term.mono(11))
+                    .foregroundColor(Term.muted.opacity(0.85))
+                    .lineLimit(1)
+                    .truncationMode(.head)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, 42)
+                    .accessibilityHidden(true)
+            }
 
             if activity.expanded && hasDetails {
-                VStack(alignment: .leading, spacing: 3) {
-                    if !activity.args.isEmpty {
-                        detailLine(prefix: "$", text: activity.args, color: Term.muted)
-                    }
-                    if !activity.result.isEmpty {
-                        detailLine(prefix: "→", text: activity.result,
-                                   color: activity.failed ? Term.danger : Term.text.opacity(0.85))
-                    }
-                    // Sous-lignes (ex : sites visités pendant une recherche web).
-                    ForEach(activity.subs) { sub in
-                        detailLine(prefix: "•", text: "\(sub.label) : \(sub.text)", color: Term.muted)
-                    }
-                }
-                .padding(.vertical, 7)
-                .padding(.horizontal, 9)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Term.panel.opacity(0.7)))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .stroke(Term.border.opacity(0.6), lineWidth: 1)
-                )
-                .padding(.leading, 18)
+                expandedPanel
+                    .padding(.leading, 18)
             }
         }
         .opacity(visible ? 1 : 0)
         .offset(x: visible ? 0 : -6)
         .onAppear {
-            guard !visible else { return }
             withAnimation(.easeOut(duration: 0.22)) { visible = true }
         }
         .animation(.easeInOut(duration: 0.18), value: activity.running)
-        // Pas d'animation sur l'expansion : le détail (réflexion comprise) doit apparaître
-        // et disparaître d'un coup au tap, pas se replier progressivement.
-        .animation(nil, value: activity.expanded)
+        .animation(.easeInOut(duration: 0.18), value: activity.expanded)
         .animation(.easeInOut(duration: 0.18), value: activity.failed)
+        .animation(.easeInOut(duration: 0.18), value: activity.sublines.count)
     }
 
     @ViewBuilder
@@ -1173,6 +1146,66 @@ struct TerminalActivityLine: View {
             Text("✗").foregroundColor(Term.danger)
         } else {
             Text("✓").foregroundColor(Term.ok)
+        }
+    }
+
+    /// Dernière ligne non vide de la réflexion en cours (l'affichage garde la fin).
+    private func livePreview(_ text: String) -> String {
+        let line = text.split(whereSeparator: \.isNewline).last.map(String.init) ?? text
+        let clean = line.trimmingCharacters(in: .whitespaces)
+        return clean.isEmpty ? "…" : clean
+    }
+
+    @ViewBuilder
+    private var expandedPanel: some View {
+        if isReasoning {
+            // Texte de la réflexion : panneau à barre d'accent, sélectionnable.
+            HStack(alignment: .top, spacing: 8) {
+                Rectangle()
+                    .fill(Term.accent.opacity(0.55))
+                    .frame(width: 2)
+                Text(activity.text)
+                    .font(Term.mono(12))
+                    .foregroundColor(Term.muted)
+                    .lineSpacing(3)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.vertical, 8)
+            .padding(.horizontal, 9)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Term.panel.opacity(0.7)))
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .stroke(Term.border.opacity(0.6), lineWidth: 1)
+            )
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                if !activity.args.isEmpty {
+                    detailLine(prefix: "$", text: activity.args, color: Term.muted)
+                }
+                if !activity.sublines.isEmpty {
+                    VStack(alignment: .leading, spacing: 5) {
+                        ForEach(Array(activity.sublines.enumerated()), id: \.element.id) { index, sub in
+                            TerminalActivitySubline(sub: sub, isLast: index == activity.sublines.count - 1)
+                        }
+                    }
+                    .padding(.vertical, 1)
+                }
+                if !activity.result.isEmpty {
+                    detailLine(prefix: "→", text: activity.result,
+                               color: activity.failed ? Term.danger : Term.text.opacity(0.85))
+                }
+            }
+            .padding(.vertical, 7)
+            .padding(.horizontal, 9)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Term.panel.opacity(0.7)))
+            .overlay(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .stroke(Term.border.opacity(0.6), lineWidth: 1)
+            )
         }
     }
 
@@ -1189,157 +1222,62 @@ struct TerminalActivityLine: View {
     }
 }
 
-/// Ligne « Réflexion » : en cours (« Syntax réfléchit » + unique animation à droite),
-/// puis terminée. Un tap la déroule pour lire le texte.
-/// La réflexion n'est jamais affichée dans le corps de la réponse.
-struct ReasoningLine: View {
-    let thinking: Bool
-    let expanded: Bool
-    let text: String
-    let onTap: () -> Void
+/// Sous-étape dépliée d'une activité (ex. « site visité : example.com » avec le titre
+/// de la page), reliée comme une branche du terminal.
+struct TerminalActivitySubline: View {
+    let sub: ActivitySubline
+    let isLast: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Button(action: onTap) {
-                HStack(spacing: 6) {
-                    if thinking {
-                        ActivityLabel(text: "Syntax réfléchit", running: true, animated: true, baseColor: Term.muted)
-                        TerminalSpinner()
-                    } else {
-                        Text("✓").foregroundColor(Term.ok)
-                        Text("réflexion").foregroundColor(Term.muted)
-                    }
-                    if !text.isEmpty {
-                        Text(expanded ? "▾" : "▸").foregroundColor(Term.muted)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .font(Term.mono(12))
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .disabled(text.isEmpty)
-            .accessibilityLabel(thinking ? "Syntax réfléchit" : "Afficher la réflexion")
-
-            if expanded && !text.isEmpty {
-                HStack(alignment: .top, spacing: 8) {
-                    Rectangle()
-                        .fill(Term.accent.opacity(0.55))
-                        .frame(width: 2)
-                    Text(text)
-                        .font(Term.mono(12))
+        HStack(alignment: .top, spacing: 5) {
+            Text(isLast ? "└─" : "├─")
+                .foregroundColor(Term.accent.opacity(0.5))
+            ActivityIcon(key: sub.icon, fallback: "circle")
+                .foregroundColor(Term.accent.opacity(0.85))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(sub.label)
+                    .foregroundColor(Term.text.opacity(0.88))
+                    .fixedSize(horizontal: false, vertical: true)
+                if !sub.detail.isEmpty {
+                    Text(sub.detail)
                         .foregroundColor(Term.muted)
-                        .lineSpacing(3)
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .lineLimit(2)
                 }
-                .padding(.vertical, 8)
-                .padding(.horizontal, 9)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Term.panel.opacity(0.7)))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .stroke(Term.border.opacity(0.6), lineWidth: 1)
-                )
-                .padding(.leading, 2)
             }
+            Spacer(minLength: 0)
         }
+        .font(Term.mono(11))
     }
 }
 
-/// Durée d'une étape : « 420 ms », « 1,2 s ».
-func formatActivityDuration(_ ms: Int) -> String {
-    if ms < 1000 { return "\(ms) ms" }
-    let seconds = String(format: "%.1f", Double(ms) / 1000.0).replacingOccurrences(of: ".", with: ",")
-    return "\(seconds) s"
-}
-
-/// Libellé d'activité animé comme dans les vidéos de référence :
-/// - à l'apparition, le texte se révèle de gauche à droite (balayage doux, léger fondu et flou) ;
-/// - tant que l'action est en cours, un reflet lumineux parcourt le texte en boucle (shimmer).
-/// L'horloge ne tourne que si nécessaire : une fois révélé et terminé, le texte est statique.
-struct ActivityLabel: View {
-    let text: String
-    let running: Bool
-    let animated: Bool
-    let baseColor: Color
-    var highlightColor: Color = Term.text
-
-    @State private var startedAt: Date? = nil
-    @State private var revealDone: Bool
-
-    private let revealDuration: Double = 0.55
-    private let shimmerPeriod: Double = 1.8
-
-    init(text: String, running: Bool, animated: Bool, baseColor: Color) {
-        self.text = text
-        self.running = running
-        self.animated = animated
-        self.baseColor = baseColor
-        _revealDone = State(initialValue: !animated)
-    }
+/// Icône d'une activité ou d'une sous-étape, à partir de la clé envoyée par le serveur
+/// (mappée vers un SF Symbol ; repli si la clé est inconnue).
+struct ActivityIcon: View {
+    let key: String
+    var fallback: String = "wrench.and.screwdriver"
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: revealDone && !running)) { context in
-            label(at: context.date)
+        Image(systemName: Self.symbol(for: key) ?? fallback)
+            .font(.system(size: 10, weight: .semibold))
+            .frame(width: 13, height: 13)
+            .accessibilityHidden(true)
+    }
+
+    static func symbol(for key: String) -> String? {
+        switch key {
+        case "calculator": return "function"
+        case "clock": return "clock"
+        case "weather": return "cloud.sun"
+        case "convert": return "arrow.left.arrow.right"
+        case "globe": return "globe"
+        case "memory": return "brain.head.profile"
+        case "reflection": return "brain"
+        case "search": return "magnifyingglass"
+        case "engine": return "network"
+        case "shield": return "hand.raised"
+        case "tool": return "wrench.and.screwdriver"
+        default: return nil
         }
-        .onAppear {
-            guard animated, !revealDone else { return }
-            startedAt = Date()
-            DispatchQueue.main.asyncAfter(deadline: .now() + revealDuration + 0.1) {
-                revealDone = true
-            }
-        }
-    }
-
-    private func label(at date: Date) -> some View {
-        let reveal = revealProgress(at: date)
-        let sweep = shimmerPosition(at: date)
-        return Text(text)
-            .foregroundColor(baseColor)
-            .overlay {
-                if running {
-                    Text(text)
-                        .foregroundColor(highlightColor)
-                        .mask { shimmerMask(sweep) }
-                }
-            }
-            .mask { revealMask(reveal) }
-            .opacity(0.35 + 0.65 * reveal)
-            .blur(radius: (1 - reveal) * 1.5)
-            .offset(y: (1 - reveal) * 2)
-    }
-
-    private func revealProgress(at date: Date) -> Double {
-        if revealDone { return 1 }
-        guard let start = startedAt else { return 0 }
-        let linear = min(max(date.timeIntervalSince(start) / revealDuration, 0), 1)
-        return 1 - pow(1 - linear, 2)   // ease-out
-    }
-
-    private func shimmerPosition(at date: Date) -> Double {
-        let t = date.timeIntervalSinceReferenceDate
-        let phase = t.truncatingRemainder(dividingBy: shimmerPeriod) / shimmerPeriod
-        return -0.35 + phase * 1.7
-    }
-
-    /// Bord doux qui avance de gauche à droite : tout ce qui est à gauche est visible.
-    private func revealMask(_ progress: Double) -> LinearGradient {
-        let edge = progress * 1.35
-        return LinearGradient(
-            colors: [.black, .clear],
-            startPoint: UnitPoint(x: edge - 0.35, y: 0.5),
-            endPoint: UnitPoint(x: edge, y: 0.5)
-        )
-    }
-
-    /// Bande lumineuse qui parcourt le texte.
-    private func shimmerMask(_ position: Double) -> LinearGradient {
-        LinearGradient(
-            colors: [.clear, .black, .clear],
-            startPoint: UnitPoint(x: position - 0.3, y: 0.5),
-            endPoint: UnitPoint(x: position + 0.3, y: 0.5)
-        )
     }
 }
 

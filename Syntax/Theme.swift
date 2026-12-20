@@ -52,7 +52,6 @@ enum Term {
 /// Style de bouton discret des actions sous les messages.
 struct ActionChipButtonStyle: ButtonStyle {
     var active: Bool = false
-    @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -68,9 +67,7 @@ struct ActionChipButtonStyle: ButtonStyle {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .stroke(active ? Term.accent.opacity(0.35) : Term.border.opacity(0.8), lineWidth: 1)
             )
-            // Désactivé : l'apparence doit refléter l'état réel, sinon le bouton
-            // semble cliquable alors qu'il ne fait rien (incohérence avec le menu « ... »).
-            .opacity(configuration.isPressed ? 0.65 : (isEnabled ? 1 : 0.35))
+            .opacity(configuration.isPressed ? 0.65 : 1)
     }
 }
 

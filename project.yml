@@ -14,14 +14,14 @@ targets:
     type: application
     platform: iOS
     sources:
-      # Une seule entrée : les .ttf du dossier Fonts sont automatiquement détectés par
-      # XcodeGen comme ressources (pas du code), donc inutile de les lister à part —
-      # c'est justement ce doublon qui causait l'erreur "Multiple commands produce ...ttf".
       - path: Syntax
         excludes:
           - "**/*.md"
           - "**/*.yml"
           - "**/.DS_Store"
+          - "Fonts/**"
+      - path: Syntax/Fonts
+        buildPhase: resources
     info:
       path: Info.plist
       properties:

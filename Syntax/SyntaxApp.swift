@@ -153,29 +153,17 @@ struct RootView: View {
     @ObservedObject var app: AppModel
     @AppStorage(AppSettings.appearanceKey) private var appearanceRaw = AppearanceMode.system.rawValue
     @AppStorage(AppSettings.accentKey) private var accentRaw = AccentChoice.yellow.rawValue
-    @State private var introDone = false
-
-    /// L'écran de démarrage reste affiché le temps du chargement (et au moins un instant).
-    private var showIntro: Bool { app.phase == .loading || !introDone }
 
     var body: some View {
         ZStack {
             Term.background.ignoresSafeArea()
-            if showIntro {
-                LoadingScreen()
-                    .transition(.opacity)
-            } else {
-                Group {
-                    switch app.phase {
-                    case .loading:
-                        EmptyView()
-                    case .signedOut:
-                        AuthView(app: app)
-                    case .guest, .user:
-                        MainView(app: app).id(accentRaw)
-                    }
-                }
-                .transition(.opacity)
+            switch app.phase {
+            case .loading:
+                EmptyView()
+            case .signedOut:
+                AuthView(app: app)
+            case .guest, .user:
+                MainView(app: app).id(accentRaw)
             }
             if app.locked {
                 LockView(app: app)
@@ -183,14 +171,9 @@ struct RootView: View {
                     .zIndex(10)
             }
         }
-        .animation(.easeInOut(duration: 0.4), value: showIntro)
         .overlay { ToastOverlay().zIndex(5) }
         .onAppear { applyAppearance() }
         .onChange(of: appearanceRaw) { _ in applyAppearance() }
-        .task {
-            try? await Task.sleep(nanoseconds: 1_800_000_000)
-            introDone = true
-        }
         .task { await app.bootstrap() }
     }
 

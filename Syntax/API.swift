@@ -39,50 +39,7 @@ struct ServerConversation: Decodable, Identifiable, Equatable {
 }
 
 struct ConversationList: Decodable { let conversations: [ServerConversation] }
-/// Sous-ligne d'une activité enregistrée (ex : un site visité pendant une recherche web).
-struct ServerActivitySub: Decodable { let label: String; let text: String }
-
-/// Ligne d'activité enregistrée avec la réponse (étapes, réflexion, outils) : elle revient à la
-/// réouverture d'une conversation. Décodage tolérant : un champ manquant ne casse jamais le chat.
-struct ServerActivity: Decodable {
-    let id: String
-    let label: String
-    let args: String
-    let result: String
-    let failed: Bool
-    let ms: Int?
-    let subs: [ServerActivitySub]
-
-    enum CodingKeys: String, CodingKey { case id, label, args, result, failed, ms, subs }
-
-    init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        id = (try? c.decode(String.self, forKey: .id)) ?? UUID().uuidString.lowercased()
-        label = (try? c.decode(String.self, forKey: .label)) ?? "Étape"
-        args = (try? c.decode(String.self, forKey: .args)) ?? ""
-        result = (try? c.decode(String.self, forKey: .result)) ?? ""
-        failed = (try? c.decode(Bool.self, forKey: .failed)) ?? false
-        ms = try? c.decode(Int.self, forKey: .ms)
-        subs = (try? c.decode([ServerActivitySub].self, forKey: .subs)) ?? []
-    }
-}
-
-struct ServerMessage: Decodable {
-    let role: String
-    let content: String
-    let reasoning: String?
-    let activities: [ServerActivity]
-
-    enum CodingKeys: String, CodingKey { case role, content, reasoning, activities }
-
-    init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        role = try c.decode(String.self, forKey: .role)
-        content = try c.decode(String.self, forKey: .content)
-        reasoning = try? c.decode(String.self, forKey: .reasoning)
-        activities = (try? c.decode([ServerActivity].self, forKey: .activities)) ?? []
-    }
-}
+struct ServerMessage: Decodable { let role: String; let content: String; let reasoning: String? }
 
 struct ServerConversationDetail: Decodable {
     let id: String
