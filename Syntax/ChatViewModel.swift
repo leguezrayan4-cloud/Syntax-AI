@@ -1,6 +1,7 @@
 import SwiftUI
 import Foundation
 import Combine
+import PhotosUI
 
 struct Message: Identifiable {
     let id = UUID()
@@ -251,6 +252,8 @@ final class ChatViewModel: ObservableObject {
     /// Saisie partagée par l'écran (vidée à l'envoi / au changement de chat).
     @Published var input = ""
     @Published var pendingFiles: [PendingFile] = []
+    /// Nombre d'images / vidéos en cours d'analyse (affiche un indicateur dans la barre de saisie).
+    @Published var mediaLoading = 0
     @Published var conversations: [ServerConversation] = []
     @Published var projects: [ServerProject] = []
     /// Palier choisi dans la barre de saisie (Free/Trust/Pro) : envoyé avec chaque message,
@@ -801,8 +804,32 @@ final class ChatViewModel: ObservableObject {
             if let f = Attachments.read(url) { pendingFiles.append(f) } else { failed += 1 }
         }
         if failed > 0 {
-            ToastCenter.shared.show(.error, "\(failed) fichier(s) ignoré(s) : seuls les textes, le code et les PDF sont acceptés (max \(Attachments.maxFiles)).")
+            ToastCenter.shared.show(.error, "\(failed) fichier(s) ignoré(s) : seuls les textes, le code et les PDF sont acceptés ici (les images et vidéos passent par « + ») (max \(Attachments.maxFiles)).")
         }
+    }
+
+    /// Ajoute des images / vidéos choisies dans la photothèque : analysées sur l'appareil, puis jointes.
+    func addMedia(_ items: [PhotosPickerItem]) async {
+        var failed = 0
+        for item in items {
+            guard pendingFiles.count + mediaLoading < Attachments.maxFiles else { failed += 1; continue }
+            mediaLoading += 1
+            let isVideo = item.supportedContentTypes.contains { $0.conforms(to: .movie) }
+            let base = nextMediaName(isVideo ? "Vidéo" : "Image")
+            let file = await Attachments.readMedia(item, name: base)
+            mediaLoading -= 1
+            if let file { pendingFiles.append(file) } else { failed += 1 }
+        }
+        if failed > 0 {
+            ToastCenter.shared.show(.error, "\(failed) image(s) ou vidéo(s) ignorée(s) (illisible ou max \(Attachments.maxFiles) pièces jointes).")
+        }
+    }
+
+    /// « Image 1 », « Image 2 »… : premier numéro libre parmi les pièces jointes en attente.
+    private func nextMediaName(_ prefix: String) -> String {
+        var n = 1
+        while pendingFiles.contains(where: { $0.name.hasPrefix("\(prefix) \(n).") }) { n += 1 }
+        return "\(prefix) \(n)"
     }
 
     func removeFile(_ id: UUID) {

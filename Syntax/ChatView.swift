@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import PhotosUI
 
 /// Distance entre le bas du contenu de la conversation et le bas de la zone visible.
 /// Sert à savoir si l'utilisateur est resté en bas (suivi automatique du streaming)
@@ -31,6 +32,8 @@ struct MainView: View {
     @State private var showTrash = false
     @State private var showSearch = false
     @State private var showFilePicker = false
+    @State private var showPhotoPicker = false
+    @State private var photoSelection: [PhotosPickerItem] = []
     @State private var searchTarget: UUID?
     /// Incrémenté sur une action volontaire (envoi, modification, réessai) : recolle en bas
     /// même si l'utilisateur lisait l'historique. Les mises à jour du streaming, elles,
@@ -121,6 +124,10 @@ struct MainView: View {
                     if !showDrawer && v.translation.width > 90 && abs(v.translation.height) < 70 {
                         withAnimation(.easeOut(duration: 0.2)) { showDrawer = true }
                     }
+                    // Panneau ouvert : un glissement vers la gauche le referme.
+                    if showDrawer && v.translation.width < -60 && abs(v.translation.height) < 70 {
+                        withAnimation(.easeOut(duration: 0.2)) { showDrawer = false }
+                    }
                 }
         )
         .task {
@@ -197,6 +204,17 @@ struct MainView: View {
         .sheet(isPresented: $showSettings) { SettingsView(app: app) }
         .fileImporter(isPresented: $showFilePicker, allowedContentTypes: Attachments.types, allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { vm.addFiles(urls) }
+        }
+        .photosPicker(
+            isPresented: $showPhotoPicker,
+            selection: $photoSelection,
+            maxSelectionCount: Attachments.maxFiles,
+            matching: .any(of: [.images, .videos])
+        )
+        .onChange(of: photoSelection) { items in
+            guard !items.isEmpty else { return }
+            photoSelection = []
+            Task { await vm.addMedia(items) }
         }
         .sheet(isPresented: $showMemory) { MemoryView() }
         .sheet(isPresented: $showTrash) { TrashView(vm: vm) }
@@ -704,7 +722,23 @@ struct MainView: View {
             HStack(spacing: 6) {
                 ForEach(vm.pendingFiles) { f in
                     HStack(spacing: 5) {
-                        Image(systemName: "doc.text").font(.system(size: 10, weight: .semibold))
+                        if let thumb = f.thumbnail {
+                            Image(uiImage: thumb)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: 26, height: 26)
+                                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                                .overlay(alignment: .bottomTrailing) {
+                                    if f.kind == .video {
+                                        Image(systemName: "play.fill")
+                                            .font(.system(size: 7, weight: .bold))
+                                            .foregroundColor(.white)
+                                            .padding(2)
+                                    }
+                                }
+                        } else {
+                            Image(systemName: Attachments.icon(forName: f.name)).font(.system(size: 10, weight: .semibold))
+                        }
                         Text(f.name + (f.truncated ? " (tronqué)" : "")).font(Term.mono(11)).lineLimit(1)
                         Button { vm.removeFile(f.id) } label: {
                             Image(systemName: "xmark").font(.system(size: 9, weight: .bold))
@@ -718,6 +752,11 @@ struct MainView: View {
                     .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Term.panelElevated))
                     .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Term.accent.opacity(0.4), lineWidth: 1))
                 }
+                if vm.mediaLoading > 0 {
+                    ProgressView()
+                        .controlSize(.small)
+                        .padding(.horizontal, 8)
+                }
             }
             .padding(.horizontal, 12)
         }
@@ -726,7 +765,7 @@ struct MainView: View {
     private func normalInputBar(_ scale: CGFloat) -> some View {
         if vm.currentIsReadOnly { return AnyView(readOnlyNotice) }
         return AnyView(VStack(spacing: 6) {
-            if !vm.pendingFiles.isEmpty { pendingFilesBar }
+            if !vm.pendingFiles.isEmpty || vm.mediaLoading > 0 { pendingFilesBar }
             normalInputBarContent(scale)
         })
     }
@@ -785,14 +824,25 @@ struct MainView: View {
             if !dictation.isRecording { tierPicker }
             HStack(alignment: .center, spacing: 8) {
                 if !dictation.isRecording {
-                    Button { showFilePicker = true } label: {
-                        Image(systemName: "paperclip")
-                            .font(.system(size: 15 * scale, weight: .medium))
+                    Menu {
+                        Button {
+                            showPhotoPicker = true
+                        } label: {
+                            Label("Images et vidéos", systemImage: "photo.on.rectangle")
+                        }
+                        Button {
+                            showFilePicker = true
+                        } label: {
+                            Label("Fichiers", systemImage: "doc")
+                        }
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.system(size: 17 * scale, weight: .medium))
                             .foregroundColor(Term.muted)
-                            .padding(.leading, 12)
+                            .frame(width: 30 * scale, height: 30 * scale)
+                            .padding(.leading, 8)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Joindre un fichier")
+                    .accessibilityLabel("Ajouter une pièce jointe")
                 }
                 if dictation.isRecording {
                     // Pendant la dictée, la zone affiche le signal capté, comme une piste audio.

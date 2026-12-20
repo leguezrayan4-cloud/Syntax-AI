@@ -1,13 +1,39 @@
 import SwiftUI
 import PDFKit
+import PhotosUI
+import Vision
+import AVFoundation
 import UniformTypeIdentifiers
 
 /// Un fichier joint, déjà lu en texte.
 struct PendingFile: Identifiable {
+    enum Kind { case text, image, video }
+
     let id = UUID()
     let name: String
     let content: String
     let truncated: Bool
+    /// Miniature affichée dans la barre de saisie (images et vidéos).
+    var thumbnail: UIImage? = nil
+    var kind: Kind = .text
+}
+
+/// Vidéo choisie dans la photothèque, copiée dans un fichier temporaire.
+struct PickedMovie: Transferable {
+    let url: URL
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(contentType: .movie) { movie in
+            SentTransferredFile(movie.url)
+        } importing: { received in
+            let ext = received.file.pathExtension.isEmpty ? "mov" : received.file.pathExtension
+            let dest = FileManager.default.temporaryDirectory
+                .appendingPathComponent(UUID().uuidString)
+                .appendingPathExtension(ext)
+            try FileManager.default.copyItem(at: received.file, to: dest)
+            return PickedMovie(url: dest)
+        }
+    }
 }
 
 /// Pièces jointes : lecture des textes, du code et des PDF, et mise en forme dans le message.
@@ -35,6 +61,129 @@ enum Attachments {
             content: String(text.prefix(maxChars)),
             truncated: text.count > maxChars
         )
+    }
+
+    // MARK: - Images et vidéos
+
+    /// Le modèle ne lit que du texte : l'image est analysée sur l'appareil (texte lu + éléments reconnus)
+    /// et le résultat est joint au message, comme pour un fichier.
+    static func readMedia(_ item: PhotosPickerItem, name: String) async -> PendingFile? {
+        let isVideo = item.supportedContentTypes.contains { $0.conforms(to: .movie) }
+        if isVideo {
+            guard let movie = try? await item.loadTransferable(type: PickedMovie.self) else { return nil }
+            defer { try? FileManager.default.removeItem(at: movie.url) }
+            return await readVideo(movie.url, name: name + ".mov")
+        }
+        guard let data = try? await item.loadTransferable(type: Data.self),
+              let image = UIImage(data: data) else { return nil }
+        return await readImage(image, name: name + ".jpg")
+    }
+
+    static func readImage(_ original: UIImage, name: String) async -> PendingFile? {
+        let image = normalized(original, maxSide: 1600)
+        let analysis = await analyze(image)
+        var lines = ["Image jointe, analysée sur l'appareil (tu ne vois pas l'image elle-même)."]
+        if !analysis.labels.isEmpty { lines.append("Éléments reconnus : " + analysis.labels.joined(separator: ", ") + ".") }
+        if analysis.text.isEmpty {
+            lines.append("Aucun texte lisible dans l'image.")
+        } else {
+            lines.append("Texte lu dans l'image :\n" + analysis.text)
+        }
+        let content = lines.joined(separator: "\n")
+        return PendingFile(
+            name: name,
+            content: String(content.prefix(maxChars)),
+            truncated: content.count > maxChars,
+            thumbnail: normalized(image, maxSide: 160),
+            kind: .image
+        )
+    }
+
+    static func readVideo(_ url: URL, name: String) async -> PendingFile? {
+        let asset = AVURLAsset(url: url)
+        guard let duration = try? await asset.load(.duration) else { return nil }
+        let seconds = max(0, CMTimeGetSeconds(duration))
+        guard seconds.isFinite else { return nil }
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: 1280, height: 1280)
+
+        var thumb: UIImage?
+        var labels: [String] = []
+        var seen = Set<String>()
+        var texts: [String] = []
+        let stops: [Double] = seconds < 1 ? [0] : [0, seconds / 2, max(0, seconds - 0.5)]
+        for (i, t) in stops.enumerated() {
+            let time = CMTime(seconds: t, preferredTimescale: 600)
+            guard let cg = try? await generator.image(at: time).image else { continue }
+            let frame = UIImage(cgImage: cg)
+            if i == 0 { thumb = normalized(frame, maxSide: 160) }
+            let a = await analyze(frame)
+            if i == 0 { labels = a.labels }
+            for line in a.text.components(separatedBy: "\n") where !line.isEmpty && seen.insert(line).inserted {
+                texts.append(line)
+            }
+        }
+        guard thumb != nil else { return nil }
+        var lines = ["Vidéo jointe de \(Int(seconds.rounded())) s, analysée sur l'appareil à partir de quelques images (tu ne vois pas la vidéo elle-même)."]
+        if !labels.isEmpty { lines.append("Éléments reconnus : " + labels.joined(separator: ", ") + ".") }
+        lines.append(texts.isEmpty ? "Aucun texte lisible dans les images analysées." : "Texte lu dans la vidéo :\n" + texts.joined(separator: "\n"))
+        let content = lines.joined(separator: "\n")
+        return PendingFile(
+            name: name,
+            content: String(content.prefix(maxChars)),
+            truncated: content.count > maxChars,
+            thumbnail: thumb,
+            kind: .video
+        )
+    }
+
+    /// Redessine l'image à l'endroit et la réduit (sert à l'analyse et aux miniatures).
+    static func normalized(_ image: UIImage, maxSide: CGFloat) -> UIImage {
+        let size = image.size
+        guard size.width > 0, size.height > 0 else { return image }
+        let ratio = min(1, maxSide / max(size.width, size.height))
+        let target = CGSize(width: max(1, (size.width * ratio).rounded()), height: max(1, (size.height * ratio).rounded()))
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: target, format: format).image { _ in
+            image.draw(in: CGRect(origin: .zero, size: target))
+        }
+    }
+
+    /// Reconnaissance de texte (OCR) et d'éléments, entièrement sur l'appareil.
+    static func analyze(_ image: UIImage) async -> (text: String, labels: [String]) {
+        guard let cg = image.cgImage else { return ("", []) }
+        return await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let textRequest = VNRecognizeTextRequest()
+                textRequest.recognitionLevel = .accurate
+                textRequest.usesLanguageCorrection = true
+                textRequest.automaticallyDetectsLanguage = true
+                let classifyRequest = VNClassifyImageRequest()
+                let handler = VNImageRequestHandler(cgImage: cg, options: [:])
+                try? handler.perform([textRequest, classifyRequest])
+                let text = (textRequest.results ?? [])
+                    .compactMap { $0.topCandidates(1).first?.string }
+                    .joined(separator: "\n")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                let labels = (classifyRequest.results ?? [])
+                    .filter { $0.confidence > 0.35 }
+                    .prefix(5)
+                    .map { $0.identifier.replacingOccurrences(of: "_", with: " ") }
+                continuation.resume(returning: (text, Array(labels)))
+            }
+        }
+    }
+
+    /// Icône d'une pièce jointe d'après son extension.
+    static func icon(forName name: String) -> String {
+        switch (name as NSString).pathExtension.lowercased() {
+        case "jpg", "jpeg", "png", "heic", "gif", "webp": return "photo"
+        case "mov", "mp4", "m4v": return "video"
+        case "pdf": return "doc.richtext"
+        default: return "doc.text"
+        }
     }
 
     static func block(_ f: PendingFile) -> String {
@@ -77,7 +226,7 @@ struct AttachmentChips: View {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 6)], alignment: .trailing, spacing: 6) {
                 ForEach(names, id: \.self) { name in
                     HStack(spacing: 5) {
-                        Image(systemName: "doc.text")
+                        Image(systemName: Attachments.icon(forName: name))
                             .font(.system(size: 10, weight: .semibold))
                         Text(name)
                             .font(Term.mono(11))
