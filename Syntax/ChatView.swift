@@ -112,7 +112,7 @@ struct MainView: View {
                 .zIndex(3)
             }
         }
-        .animation(.easeInOut(duration: 0.2), value: showDrawer)
+        .animation(.spring(response: 0.32, dampingFraction: 0.9), value: showDrawer)
         .simultaneousGesture(
             DragGesture(minimumDistance: 30)
                 .onEnded { v in
@@ -248,7 +248,7 @@ struct MainView: View {
                 dismissKeyboard()
                 withAnimation(.easeOut(duration: 0.2)) { showDrawer.toggle() }
             } label: {
-                Image(systemName: "sidebar.left")
+                Text("≡").font(Term.mono(20)).foregroundColor(Term.text)
                     .font(.system(size: 18, weight: .medium))
                     .foregroundColor(Term.text)
                     .frame(width: 34, height: 34)
@@ -291,7 +291,7 @@ struct MainView: View {
                 Haptics.play(.navigation)
                 vm.newChat()
             } label: {
-                Image(systemName: "square.and.pencil")
+                Text("+").font(Term.mono(20)).foregroundColor(Term.text)
                     .font(.system(size: 16, weight: .medium))
                     .foregroundColor(Term.muted)
                     .frame(width: 30, height: 32)
@@ -303,7 +303,7 @@ struct MainView: View {
             Menu {
                 headerMenu
             } label: {
-                Image(systemName: "ellipsis.circle")
+                Text("⋯").font(Term.mono(20)).foregroundColor(Term.text)
                     .font(.system(size: 19, weight: .medium))
                     .foregroundColor(Term.text)
                     .frame(width: 32, height: 32)
@@ -420,6 +420,7 @@ struct MainView: View {
                                 onToggleActivity: { aid in toggleActivity(msg.id, aid: aid) }
                             )
                             .id(msg.id)
+                            .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 6)), removal: .opacity))
                         }
                     }
                     .padding(16)
@@ -523,8 +524,8 @@ struct MainView: View {
                             .multilineTextAlignment(.leading)
                             .frame(maxWidth: .infinity, minHeight: 58, alignment: .leading)
                             .padding(10)
-                            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Term.panelElevated))
-                            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Term.accent.opacity(0.35), lineWidth: 1))
+                            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Term.panelElevated))
+                            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(Term.accent.opacity(0.35), lineWidth: 0.5))
                     }
                     .buttonStyle(.plain)
                 }
@@ -952,6 +953,7 @@ struct MainView: View {
 /// Un message : l'utilisateur à droite dans une bulle, Syntax à gauche sans bulle.
 /// Les options sont affichées sous chaque message (et aussi au menu « … » pour l'IA).
 struct MessageView: View {
+    @AppStorage(AppSettings.styleKey) private var styleRaw = "terminal"
     let message: Message
     let aiFont: AIFont
     let scale: CGFloat
@@ -976,6 +978,39 @@ struct MessageView: View {
     // MARK: Messages utilisateur
 
     private var userMessage: some View {
+        if styleRaw == "terminal" {
+            return AnyView(terminalUserMessage)
+        }
+        return AnyView(bubbleUserMessage)
+    }
+
+    /// Style terminal : ton message est une ligne de commande, précédée de « $ ».
+    private var terminalUserMessage: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("$")
+                    .font(Term.mono(15 * scale))
+                    .foregroundColor(Term.accent)
+                Text(Attachments.parse(message.text).body)
+                    .font(Term.mono(15 * scale))
+                    .foregroundColor(Term.text)
+                    .multilineTextAlignment(.leading)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            AttachmentChips(names: Attachments.parse(message.text).files)
+                .padding(.leading, 20)
+            if message.queued {
+                Text("en attente d'envoi")
+                    .font(Term.mono(11))
+                    .foregroundColor(Term.accent)
+                    .padding(.leading, 20)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var bubbleUserMessage: some View {
         HStack {
             Spacer(minLength: 48)
             VStack(alignment: .trailing, spacing: 6) {
@@ -987,9 +1022,9 @@ struct MessageView: View {
                     .padding(.horizontal, 13)
                     .padding(.vertical, 10)
                     .background(Term.panel)
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
                             .stroke(message.queued ? Term.accent.opacity(0.7) : Term.accent.opacity(0.35),
                                     style: StrokeStyle(lineWidth: 1, dash: message.queued ? [4, 3] : []))
                     )

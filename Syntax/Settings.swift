@@ -9,6 +9,8 @@ enum AppSettings {
     static let openLastChatKey = "openLastChat"
     static let speechSpeedKey = "speechSpeed"
     static let accentKey = "accentChoice"
+    /// « terminal » (défaut) : messages en ligne `$`. « classique » : bulles.
+    static let styleKey = "chatStyle"
     static let replyTierKey = "replyTier"
 }
 
@@ -227,6 +229,7 @@ struct SettingsView: View {
     @AppStorage("tutorialSeen") private var tutorialSeen = true
     @State private var showTasks = false
     @AppStorage(AppSettings.accentKey) private var accentRaw = AccentChoice.yellow.rawValue
+    @AppStorage(AppSettings.styleKey) private var styleRaw = "terminal"
 
     private var selectedFont: AIFont { AIFont(rawValue: aiFontRaw) ?? .nunito }
     private var appearance: AppearanceMode { AppearanceMode(rawValue: appearanceRaw) ?? .system }
@@ -472,6 +475,19 @@ struct SettingsView: View {
 
     private var fontSection: some View {
         VStack(alignment: .leading, spacing: 18) {
+        section("// style des messages") {
+            HStack(spacing: 8) {
+                choiceChip(title: "100% terminal", icon: nil, selected: styleRaw == "terminal") {
+                    styleRaw = "terminal"
+                }
+                choiceChip(title: "classique", icon: nil, selected: styleRaw == "classique") {
+                    styleRaw = "classique"
+                }
+                Spacer()
+            }
+            .padding(14)
+        }
+
         section("// couleur d'accent") {
             HStack(spacing: 12) {
                 ForEach(AccentChoice.allCases) { c in
