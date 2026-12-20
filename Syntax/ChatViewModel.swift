@@ -252,6 +252,11 @@ final class ChatViewModel: ObservableObject {
     @Published var input = ""
     @Published var conversations: [ServerConversation] = []
     @Published var projects: [ServerProject] = []
+    /// Palier choisi dans la barre de saisie (Free/Trust/Pro) : envoyé avec chaque message,
+    /// indépendamment du compte. Persiste d'une conversation (et d'un lancement) à l'autre.
+    @Published var replyTier: ReplyTier = .pro {
+        didSet { UserDefaults.standard.set(replyTier.rawValue, forKey: AppSettings.replyTierKey) }
+    }
 
     /// Session affichée à l'écran. Les autres sessions vivent dans `sessions`
     /// et continuent leur génération en arrière-plan.
@@ -273,6 +278,10 @@ final class ChatViewModel: ObservableObject {
         currentSession = draft
         sessions[draft.key] = draft
         observeSession(draft)
+        if let raw = UserDefaults.standard.string(forKey: AppSettings.replyTierKey),
+           let saved = ReplyTier(rawValue: raw) {
+            replyTier = saved
+        }
     }
 
     // MARK: - Progression vers l'interface (session courante)
@@ -1251,6 +1260,7 @@ final class ChatViewModel: ObservableObject {
             var body: [String: Any] = ["messages": history]
             if let c = session.serverID { body["conversationId"] = c }
             if let p = session.projectID { body["projectId"] = p }
+            body["tier"] = replyTier.rawValue
             let req = try API.request("POST", "api/chat", body: body, timeout: 300)
             let (bytes, resp) = try await URLSession.shared.bytes(for: req)
             session.activeTask = bytes.task

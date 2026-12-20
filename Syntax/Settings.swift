@@ -9,6 +9,41 @@ enum AppSettings {
     static let openLastChatKey = "openLastChat"
     static let speechSpeedKey = "speechSpeed"
     static let accentKey = "accentChoice"
+    static let replyTierKey = "replyTier"
+}
+
+/// Les 3 paliers de réponse (mêmes clés que `tiers.js` côté serveur : le serveur refuse
+/// toute autre valeur et retombe sur le palier du compte). Choisi dans la barre de saisie,
+/// envoyé avec chaque message pour ce message précis (pas lié au compte ni à la conversation).
+enum ReplyTier: String, CaseIterable, Identifiable {
+    case free, trust, pro
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .free: return "Syntax Free"
+        case .trust: return "Syntax Trust"
+        case .pro: return "Syntax Pro"
+        }
+    }
+
+    /// Libellé court affiché dans le bouton de la barre de saisie.
+    var shortLabel: String {
+        switch self {
+        case .free: return "Free"
+        case .trust: return "Trust"
+        case .pro: return "Pro"
+        }
+    }
+
+    var hint: String {
+        switch self {
+        case .free: return "Rapide, réflexion minimale."
+        case .trust: return "Équilibré entre rapidité et profondeur."
+        case .pro: return "Réflexion approfondie, la meilleure qualité."
+        }
+    }
 }
 
 enum AppearanceMode: String, CaseIterable, Identifiable {

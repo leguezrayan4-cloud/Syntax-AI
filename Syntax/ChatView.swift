@@ -710,10 +710,37 @@ struct MainView: View {
         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Term.panelElevated))
     }
 
+    private var tierPicker: some View {
+        Menu {
+            ForEach(ReplyTier.allCases) { option in
+                Button {
+                    if vm.replyTier != option { Haptics.play(.navigation) }
+                    vm.replyTier = option
+                } label: {
+                    Label(option.label, systemImage: vm.replyTier == option ? "checkmark.circle.fill" : "circle")
+                }
+            }
+        } label: {
+            Text(vm.replyTier.shortLabel)
+                .font(Term.mono(11).weight(.semibold))
+                .foregroundColor(Term.accent)
+                .lineLimit(1)
+                .padding(.horizontal, 8)
+                .frame(height: 38)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Term.panelElevated))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(Term.accent.opacity(0.35), lineWidth: 1)
+                )
+        }
+        .accessibilityLabel("Palier de réponse : \(vm.replyTier.label)")
+    }
+
     private func normalInputBarContent(_ scale: CGFloat) -> some View {
         let hasText = !vm.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let canSend = hasText || dictation.isRecording
         return HStack(alignment: .bottom, spacing: 8) {
+            if !dictation.isRecording { tierPicker }
             HStack(alignment: .center, spacing: 8) {
                 if dictation.isRecording {
                     // Pendant la dictée, la zone affiche le signal capté, comme une piste audio.
@@ -962,31 +989,28 @@ struct MessageView: View {
                 TerminalActivityLog(activities: message.activities, onToggle: onToggleActivity)
             }
 
-            // Réponse (police IA appliquée uniquement ici) ; curseur à droite pendant l'écriture.
+            // Réponse rendue en Markdown (gras, titres, listes, code, tableaux…) ; le curseur
+            // de streaming est dessiné par MarkdownView, à la toute fin du dernier bloc.
+            // Le menu contextuel (copier/réessayer/lecture) est posé ici, pas sur tout le
+            // message : un appui long sur le journal d'activité ne doit pas l'ouvrir.
             if !message.text.isEmpty {
-                answerText
-                    .font(aiFont.font(size: 17 * scale))
-                    .foregroundColor(Term.text)
-                    .lineSpacing(4)
-                    .textSelection(.enabled)
+                MarkdownView(text: message.text, font: aiFont, scale: scale, trailingCursor: showsAnswerCursor)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .contextMenu {
+                        Button { onCopy() } label: { Label("Copier", systemImage: "doc.on.doc") }
+                        Button { onRetry() } label: { Label("Réessayer", systemImage: "arrow.clockwise") }
+                            .disabled(busy)
+                        Button { onSpeak() } label: { Label("Lecture à voix haute", systemImage: "speaker.wave.2.fill") }
+                    }
             }
 
-            if !message.text.isEmpty {
+            // Les boutons n'apparaissent qu'une fois la réponse complète : pendant que ce
+            // message précis est en cours d'écriture, seul le journal d'activité est visible.
+            if !message.text.isEmpty && !showCursor {
                 assistantActions
             }
         }
-        .contextMenu {
-            Button { onCopy() } label: { Label("Copier", systemImage: "doc.on.doc") }
-            Button { onRetry() } label: { Label("Réessayer", systemImage: "arrow.clockwise") }
-                .disabled(busy)
-            Button { onSpeak() } label: { Label("Lecture à voix haute", systemImage: "speaker.wave.2.fill") }
-        }
-    }
-
-    /// Texte de la réponse, suivi du curseur bloc uniquement pendant l'écriture.
-    private var answerText: Text {
-        Text(message.text) + Text(showsAnswerCursor ? " ▌" : "").foregroundColor(Term.accent)
     }
 
     private var assistantActions: some View {
@@ -1000,6 +1024,8 @@ struct MessageView: View {
                            active: speaking)
 
                 // « ... » : mêmes options que sous la réponse, avec icônes. Toujours cliquable.
+                // Même empreinte que les autres puces (icône dans un cadre fixe + même padding),
+                // pour que les 4 boutons aient exactement la même taille.
                 Menu {
                     Button { onCopy() } label: { Label("Copier", systemImage: "doc.on.doc") }
                     Button { onRetry() } label: { Label("Réessayer", systemImage: "arrow.clockwise") }
@@ -1008,9 +1034,10 @@ struct MessageView: View {
                 } label: {
                     Image(systemName: "ellipsis")
                         .font(.system(size: 11, weight: .bold))
+                        .frame(width: Self.chipIconSide, height: Self.chipIconSide)
                         .foregroundColor(Term.muted)
                         .padding(.horizontal, 9)
-                        .padding(.vertical, 7)
+                        .padding(.vertical, 6)
                         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Term.panel.opacity(0.85)))
                         .overlay(
                             RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -1023,11 +1050,17 @@ struct MessageView: View {
         }
     }
 
+    /// Côté du cadre fixe dans lequel chaque icône est centrée : neutralise les largeurs
+    /// différentes des glyphes SF Symbols (ex. « doc.on.doc » bien plus large qu'« ellipsis »)
+    /// pour que copier/réessayer/lecture/« … » fassent tous la même taille.
+    private static let chipIconSide: CGFloat = 16
+
     private func actionChip(_ title: String, icon: String, action: @escaping () -> Void,
                             active: Bool = false, disabled: Bool = false) -> some View {
         Button(action: action) {
             Image(systemName: icon)
                 .font(.system(size: 11, weight: .semibold))
+                .frame(width: Self.chipIconSide, height: Self.chipIconSide)
         }
         .buttonStyle(ActionChipButtonStyle(active: active))
         .accessibilityLabel(title)
