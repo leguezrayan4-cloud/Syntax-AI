@@ -12,11 +12,11 @@ enum AppSettings {
     static let replyTierKey = "replyTier"
 }
 
-/// Les 3 paliers de réponse (mêmes clés que `tiers.js` côté serveur : le serveur refuse
+/// Les 4 paliers de réponse (mêmes clés que `tiers.js` côté serveur : le serveur refuse
 /// toute autre valeur et retombe sur le palier du compte). Choisi dans la barre de saisie,
 /// envoyé avec chaque message pour ce message précis (pas lié au compte ni à la conversation).
 enum ReplyTier: String, CaseIterable, Identifiable {
-    case free, trust, pro
+    case free, trust, pro, code
 
     var id: String { rawValue }
 
@@ -25,6 +25,7 @@ enum ReplyTier: String, CaseIterable, Identifiable {
         case .free: return "Syntax Free"
         case .trust: return "Syntax Trust"
         case .pro: return "Syntax Pro"
+        case .code: return "Syntax Code"
         }
     }
 
@@ -34,6 +35,7 @@ enum ReplyTier: String, CaseIterable, Identifiable {
         case .free: return "Free"
         case .trust: return "Trust"
         case .pro: return "Pro"
+        case .code: return "Code"
         }
     }
 
@@ -42,6 +44,15 @@ enum ReplyTier: String, CaseIterable, Identifiable {
         case .free: return "Rapide, réflexion minimale."
         case .trust: return "Équilibré entre rapidité et profondeur."
         case .pro: return "Réflexion approfondie, la meilleure qualité."
+        case .code: return "Modèle dédié au code : réponses précises, code complet."
+        }
+    }
+
+    /// Icône SF Symbol propre à ce palier (Code se distingue visuellement des trois autres).
+    var icon: String {
+        switch self {
+        case .free, .trust, .pro: return "bolt.fill"
+        case .code: return "chevron.left.forwardslash.chevron.right"
         }
     }
 }

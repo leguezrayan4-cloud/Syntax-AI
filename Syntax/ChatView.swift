@@ -717,21 +717,28 @@ struct MainView: View {
                     if vm.replyTier != option { Haptics.play(.navigation) }
                     vm.replyTier = option
                 } label: {
-                    Label(option.label, systemImage: vm.replyTier == option ? "checkmark.circle.fill" : "circle")
+                    Label(
+                        option.label + (vm.replyTier == option ? "" : " — " + option.hint),
+                        systemImage: vm.replyTier == option ? "checkmark.circle.fill" : option.icon
+                    )
                 }
             }
         } label: {
-            Text(vm.replyTier.shortLabel)
-                .font(Term.mono(11).weight(.semibold))
-                .foregroundColor(Term.accent)
-                .lineLimit(1)
-                .padding(.horizontal, 8)
-                .frame(height: 38)
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Term.panelElevated))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(Term.accent.opacity(0.35), lineWidth: 1)
-                )
+            HStack(spacing: 4) {
+                Image(systemName: vm.replyTier.icon)
+                    .font(.system(size: 10, weight: .semibold))
+                Text(vm.replyTier.shortLabel)
+                    .font(Term.mono(11).weight(.semibold))
+                    .lineLimit(1)
+            }
+            .foregroundColor(Term.accent)
+            .padding(.horizontal, 8)
+            .frame(height: 38)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Term.panelElevated))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(Term.accent.opacity(0.35), lineWidth: 1)
+            )
         }
         .accessibilityLabel("Palier de réponse : \(vm.replyTier.label)")
     }
