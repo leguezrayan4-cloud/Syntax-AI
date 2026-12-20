@@ -250,6 +250,7 @@ final class ChatSession: ObservableObject {
 final class ChatViewModel: ObservableObject {
     /// Saisie partagée par l'écran (vidée à l'envoi / au changement de chat).
     @Published var input = ""
+    @Published var pendingFiles: [PendingFile] = []
     @Published var conversations: [ServerConversation] = []
     @Published var projects: [ServerProject] = []
     /// Palier choisi dans la barre de saisie (Free/Trust/Pro) : envoyé avec chaque message,
@@ -792,16 +793,34 @@ final class ChatViewModel: ObservableObject {
 
     // MARK: - Envoi avec file d'attente (par session)
 
+    /// Ajoute des fichiers à joindre au prochain message (les textes sont lus tout de suite).
+    func addFiles(_ urls: [URL]) {
+        var failed = 0
+        for url in urls {
+            guard pendingFiles.count < Attachments.maxFiles else { failed += 1; continue }
+            if let f = Attachments.read(url) { pendingFiles.append(f) } else { failed += 1 }
+        }
+        if failed > 0 {
+            ToastCenter.shared.show(.error, "\(failed) fichier(s) ignoré(s) : seuls les textes, le code et les PDF sont acceptés (max \(Attachments.maxFiles)).")
+        }
+    }
+
+    func removeFile(_ id: UUID) {
+        pendingFiles.removeAll { $0.id == id }
+    }
+
     func send() {
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, !currentIsReadOnly else { return }
+        guard !text.isEmpty || !pendingFiles.isEmpty, !currentIsReadOnly else { return }
+        let full = Attachments.compose(text: text, files: pendingFiles)
+        pendingFiles = []
         let session = currentSession
         session.stopRequested = false
         input = ""
         session.errorText = nil
-        let bubble = Message(role: "user", text: text, queued: true)
+        let bubble = Message(role: "user", text: full, queued: true)
         session.messages.append(bubble)
-        session.queue.append(Outgoing(bubbleID: bubble.id, text: text))
+        session.queue.append(Outgoing(bubbleID: bubble.id, text: full))
         startDrain(session)
     }
 

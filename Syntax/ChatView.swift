@@ -30,6 +30,7 @@ struct MainView: View {
     @State private var showMemory = false
     @State private var showTrash = false
     @State private var showSearch = false
+    @State private var showFilePicker = false
     @State private var searchTarget: UUID?
     /// Incrémenté sur une action volontaire (envoi, modification, réessai) : recolle en bas
     /// même si l'utilisateur lisait l'historique. Les mises à jour du streaming, elles,
@@ -192,6 +193,9 @@ struct MainView: View {
             TutorialView(onDone: { tutorialSeen = true })
         }
         .sheet(isPresented: $showSettings) { SettingsView(app: app) }
+        .fileImporter(isPresented: $showFilePicker, allowedContentTypes: Attachments.types, allowsMultipleSelection: true) { result in
+            if case .success(let urls) = result { vm.addFiles(urls) }
+        }
         .sheet(isPresented: $showMemory) { MemoryView() }
         .sheet(isPresented: $showTrash) { TrashView(vm: vm) }
     }
@@ -553,7 +557,7 @@ struct MainView: View {
         guard message.role == "user" else { return }
         if dictation.isRecording { dictation.stop() }
         editingMessageID = message.id
-        vm.input = message.text
+        vm.input = Attachments.parse(message.text).body
         inputFocused = true
         Haptics.play(.navigation)
     }
@@ -691,9 +695,37 @@ struct MainView: View {
         .overlay(Rectangle().fill(Term.border).frame(height: 1), alignment: .top)
     }
 
+    /// Fichiers prêts à être joints : nom et croix pour les retirer.
+    private var pendingFilesBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(vm.pendingFiles) { f in
+                    HStack(spacing: 5) {
+                        Image(systemName: "doc.text").font(.system(size: 10, weight: .semibold))
+                        Text(f.name + (f.truncated ? " (tronqué)" : "")).font(Term.mono(11)).lineLimit(1)
+                        Button { vm.removeFile(f.id) } label: {
+                            Image(systemName: "xmark").font(.system(size: 9, weight: .bold))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Retirer \(f.name)")
+                    }
+                    .foregroundColor(Term.text)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 5)
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Term.panelElevated))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Term.accent.opacity(0.4), lineWidth: 1))
+                }
+            }
+            .padding(.horizontal, 12)
+        }
+    }
+
     private func normalInputBar(_ scale: CGFloat) -> some View {
         if vm.currentIsReadOnly { return AnyView(readOnlyNotice) }
-        return AnyView(normalInputBarContent(scale))
+        return AnyView(VStack(spacing: 6) {
+            if !vm.pendingFiles.isEmpty { pendingFilesBar }
+            normalInputBarContent(scale)
+        })
     }
 
     private var readOnlyNotice: some View {
@@ -745,10 +777,20 @@ struct MainView: View {
 
     private func normalInputBarContent(_ scale: CGFloat) -> some View {
         let hasText = !vm.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let canSend = hasText || dictation.isRecording
+        let canSend = hasText || dictation.isRecording || !vm.pendingFiles.isEmpty
         return HStack(alignment: .bottom, spacing: 8) {
             if !dictation.isRecording { tierPicker }
             HStack(alignment: .center, spacing: 8) {
+                if !dictation.isRecording {
+                    Button { showFilePicker = true } label: {
+                        Image(systemName: "paperclip")
+                            .font(.system(size: 15 * scale, weight: .medium))
+                            .foregroundColor(Term.muted)
+                            .padding(.leading, 12)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Joindre un fichier")
+                }
                 if dictation.isRecording {
                     // Pendant la dictée, la zone affiche le signal capté, comme une piste audio.
                     DictationWaveform(levels: dictation.levels)
@@ -884,7 +926,7 @@ struct MainView: View {
         }
         if editingMessageID != nil { confirmEdit(); return }
         let text = vm.input.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
+        guard !text.isEmpty || !vm.pendingFiles.isEmpty else { return }
         inputFocused = false
         Haptics.play(.navigation)
         vm.send()
@@ -937,7 +979,7 @@ struct MessageView: View {
         HStack {
             Spacer(minLength: 48)
             VStack(alignment: .trailing, spacing: 6) {
-                Text(message.text)
+                Text(Attachments.parse(message.text).body)
                     .font(Term.mono(15 * scale))
                     .foregroundColor(Term.text)
                     .multilineTextAlignment(.leading)
@@ -951,6 +993,8 @@ struct MessageView: View {
                             .stroke(message.queued ? Term.accent.opacity(0.7) : Term.accent.opacity(0.35),
                                     style: StrokeStyle(lineWidth: 1, dash: message.queued ? [4, 3] : []))
                     )
+
+                AttachmentChips(names: Attachments.parse(message.text).files)
 
                 if message.queued {
                     HStack(spacing: 5) {
