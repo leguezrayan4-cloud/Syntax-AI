@@ -10,6 +10,9 @@ struct Message: Identifiable {
     var reasoning: String = ""
     var activities: [Activity] = []
     var queued = false          // message en attente réseau (uniquement si l'appareil est vraiment hors ligne)
+    /// Images envoyées au modèle telles quelles (identifiants côté serveur) ; `imageData` = octets JPEG avant l'envoi.
+    var imageIDs: [String] = []
+    var imageData: [Data] = []
 }
 
 /// Sous-étape d'une activité (ex. « site visité : … »), révélée au dépliage.
@@ -504,7 +507,9 @@ final class ChatViewModel: ObservableObject {
                     }
                     return loaded
                 }
-                return Message(role: m.role, text: m.content)
+                var loadedUser = Message(role: m.role, text: m.content)
+                loadedUser.imageIDs = m.images ?? []
+                return loadedUser
             }
             session.loaded = true
             registerSession(session)
@@ -840,14 +845,20 @@ final class ChatViewModel: ObservableObject {
     func send() {
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty || !pendingFiles.isEmpty, !currentIsReadOnly else { return }
-        let full = Attachments.compose(text: text, files: pendingFiles)
+        // Les images partent telles quelles au modèle (pas de résumé) ; seuls les textes sont écrits dans le message.
+        let imageData = pendingFiles.filter { $0.kind == .image }.compactMap { $0.image?.jpegData(compressionQuality: 0.85) }
+        let textFiles = pendingFiles.filter { $0.kind != .image }
+        let body = (text.isEmpty && textFiles.isEmpty && !imageData.isEmpty)
+            ? (imageData.count > 1 ? "Voici des images." : "Voici une image.") : text
+        let full = Attachments.compose(text: body, files: textFiles)
         for url in pendingFiles.compactMap(\.videoURL) { try? FileManager.default.removeItem(at: url) }
         pendingFiles = []
         let session = currentSession
         session.stopRequested = false
         input = ""
         session.errorText = nil
-        let bubble = Message(role: "user", text: full, queued: true)
+        var bubble = Message(role: "user", text: full, queued: true)
+        bubble.imageData = imageData
         session.messages.append(bubble)
         session.queue.append(Outgoing(bubbleID: bubble.id, text: full))
         startDrain(session)
@@ -1279,15 +1290,38 @@ final class ChatViewModel: ObservableObject {
     // MARK: - Génération en streaming
 
     private func stream(_ item: Outgoing, session: ChatSession, busyRetries: Int = 0) async -> Bool {
+        // Images : envoyées au serveur une fois, puis référencées par identifiant dans l'historique.
+        if let i0 = session.messages.firstIndex(where: { $0.id == item.bubbleID }),
+           !session.messages[i0].imageData.isEmpty, session.messages[i0].imageIDs.isEmpty {
+            let datas = session.messages[i0].imageData
+            var ids: [String] = []
+            do {
+                for data in datas {
+                    let r = try await API.send(ImageUploadReply.self, "POST", "api/images",
+                                               body: ["dataUrl": "data:image/jpeg;base64," + data.base64EncodedString()])
+                    ids.append(r.id)
+                }
+            } catch {
+                session.errorText = error.localizedDescription
+                return false
+            }
+            if let i1 = session.messages.firstIndex(where: { $0.id == item.bubbleID }) {
+                session.messages[i1].imageIDs = ids
+            }
+        }
         guard let uIndex = session.messages.firstIndex(where: { $0.id == item.bubbleID }) else { return true }
         session.messages[uIndex].queued = false
         session.activeTask = nil
         session.activeJobID = nil
         defer { session.activeTask = nil; session.activeJobID = nil }
 
-        let history: [[String: String]] = session.messages[0...uIndex]
+        let history: [[String: Any]] = session.messages[0...uIndex]
             .filter { !$0.text.isEmpty && ($0.role == "user" || $0.role == "assistant") }
-            .map { ["role": $0.role, "content": $0.text] }
+            .map { m in
+                var d: [String: Any] = ["role": m.role, "content": m.text]
+                if m.role == "user" && !m.imageIDs.isEmpty { d["images"] = m.imageIDs }
+                return d
+            }
 
         let placeholder = makeAssistantPlaceholder()
         let aID = placeholder.id

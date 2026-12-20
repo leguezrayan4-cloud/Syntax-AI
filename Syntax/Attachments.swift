@@ -68,8 +68,7 @@ enum Attachments {
 
     // MARK: - Images et vidéos
 
-    /// Le modèle ne lit que du texte : l'image est analysée sur l'appareil (texte lu + éléments reconnus)
-    /// et le résultat est joint au message, comme pour un fichier.
+    /// Images : envoyées telles quelles au modèle (il les voit vraiment) ; vidéos : analysées sur l'appareil.
     static func readMedia(_ item: PhotosPickerItem, name: String) async -> PendingFile? {
         let isVideo = item.supportedContentTypes.contains { $0.conforms(to: .movie) }
         if isVideo {
@@ -85,19 +84,10 @@ enum Attachments {
 
     static func readImage(_ original: UIImage, name: String) async -> PendingFile? {
         let image = normalized(original, maxSide: 1600)
-        let analysis = await analyze(image)
-        var lines = ["Image jointe, analysée sur l'appareil (tu ne vois pas l'image elle-même)."]
-        if !analysis.labels.isEmpty { lines.append("Éléments reconnus : " + analysis.labels.joined(separator: ", ") + ".") }
-        if analysis.text.isEmpty {
-            lines.append("Aucun texte lisible dans l'image.")
-        } else {
-            lines.append("Texte lu dans l'image :\n" + analysis.text)
-        }
-        let content = lines.joined(separator: "\n")
         return PendingFile(
             name: name,
-            content: String(content.prefix(maxChars)),
-            truncated: content.count > maxChars,
+            content: "",
+            truncated: false,
             thumbnail: normalized(image, maxSide: 200),
             kind: .image,
             image: image
@@ -218,6 +208,70 @@ enum Attachments {
         }
         let body = bodyLines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
         return (body, names)
+    }
+}
+
+/// Images d'un message : octets locaux (juste envoyé) ou images rechargées depuis le serveur.
+struct UserImagesView: View {
+    let imageIDs: [String]
+    let imageData: [Data]
+
+    private var isEmpty: Bool { imageIDs.isEmpty && imageData.isEmpty }
+
+    var body: some View {
+        if isEmpty {
+            EmptyView()
+        } else {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    if !imageData.isEmpty {
+                        ForEach(Array(imageData.enumerated()), id: \.offset) { _, data in
+                            if let ui = UIImage(data: data) { ImageTile(image: ui) }
+                        }
+                    } else {
+                        ForEach(imageIDs, id: \.self) { id in RemoteImageTile(id: id) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+struct ImageTile: View {
+    let image: UIImage?
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                Image(systemName: "photo").foregroundColor(Term.muted)
+            }
+        }
+        .frame(width: 120, height: 120)
+        .background(Term.panelElevated)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Term.border, lineWidth: 1))
+    }
+}
+
+/// Image d'un ancien message, téléchargée depuis le serveur (clé et compte requis).
+struct RemoteImageTile: View {
+    let id: String
+    @State private var image: UIImage?
+    private static let cache = NSCache<NSString, UIImage>()
+
+    var body: some View {
+        ImageTile(image: image)
+            .task {
+                if let hit = Self.cache.object(forKey: id as NSString) { image = hit; return }
+                guard let req = try? API.request("GET", "api/images/" + id),
+                      let (data, resp) = try? await URLSession.shared.data(for: req),
+                      (resp as? HTTPURLResponse)?.statusCode == 200,
+                      let ui = UIImage(data: data) else { return }
+                Self.cache.setObject(ui, forKey: id as NSString)
+                image = ui
+            }
     }
 }
 

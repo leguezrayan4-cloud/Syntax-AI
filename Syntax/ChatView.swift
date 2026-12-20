@@ -1096,6 +1096,8 @@ struct MessageView: View {
     /// Style terminal : ton message est une ligne de commande, précédée de « $ ».
     private var terminalUserMessage: some View {
         VStack(alignment: .leading, spacing: 4) {
+            UserImagesView(imageIDs: message.imageIDs, imageData: message.imageData)
+                .padding(.leading, 20)
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("$")
                     .font(Term.mono(15 * scale))
@@ -1129,6 +1131,7 @@ struct MessageView: View {
         HStack {
             Spacer(minLength: 48)
             VStack(alignment: .trailing, spacing: 6) {
+                UserImagesView(imageIDs: message.imageIDs, imageData: message.imageData)
                 Text(Attachments.parse(message.text).body)
                     .font(Term.mono(15 * scale))
                     .foregroundColor(Term.text)

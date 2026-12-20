@@ -39,7 +39,8 @@ struct ServerConversation: Decodable, Identifiable, Equatable {
 }
 
 struct ConversationList: Decodable { let conversations: [ServerConversation] }
-struct ServerMessage: Decodable { let role: String; let content: String; let reasoning: String? }
+struct ServerMessage: Decodable { let role: String; let content: String; let reasoning: String?; let images: [String]? }
+struct ImageUploadReply: Decodable { let id: String }
 
 struct ServerConversationDetail: Decodable {
     let id: String
