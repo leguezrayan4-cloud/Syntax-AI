@@ -21,6 +21,13 @@ jobs:
       - name: Installer XcodeGen
         run: brew install xcodegen
 
+      - name: Nettoyer l'ancien composant interactif en double
+        run: |
+          # InteractiveComponents.swift contient la version actuelle et complète.
+          # Certaines anciennes versions du dépôt contiennent aussi InteractiveContent.swift,
+          # qui redéclare SyntaxInteractiveBlock avec une ancienne API.
+          find . -type f -name "InteractiveContent.swift" -not -path "*/.git/*" -print -delete
+
       - name: Générer le projet Xcode
         run: xcodegen generate
 
