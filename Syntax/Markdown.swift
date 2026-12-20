@@ -357,8 +357,30 @@ private struct MDLink {
 
 enum MarkdownInline {
     static func render(_ raw: String, style: MDInlineStyle) -> AttributedString {
-        let chars = Array(raw)
+        let normalized = normalizeMathDelimiters(raw)
+        let chars = Array(normalized)
         return renderRange(chars, 0, chars.count, bold: false, italic: false, strike: false, style: style)
+    }
+
+    /// Évite d'afficher les délimiteurs LaTeX bruts dans les réponses des modèles.
+    /// Les commandes usuelles sont converties en notation lisible, sans prétendre
+    /// interpréter arbitrairement du LaTeX.
+    private static func normalizeMathDelimiters(_ raw: String) -> String {
+        var value = raw
+        for delimiter in ["\\[", "\\]", "\\(", "\\)"] {
+            value = value.replacingOccurrences(of: delimiter, with: "")
+        }
+        let replacements: [(String, String)] = [
+            ("\\times", "×"), ("\\div", "÷"), ("\\cdot", "·"),
+            ("\\pm", "±"), ("\\leq", "≤"), ("\\geq", "≥"),
+            ("\\neq", "≠"), ("\\approx", "≈"), ("\\pi", "π"),
+            ("\\sqrt", "√"), ("\\infty", "∞"), ("\\%", "%")
+        ]
+        for (source, target) in replacements { value = value.replacingOccurrences(of: source, with: target) }
+        value = value.replacingOccurrences(of: "\\frac\\{([^{}]+)\\}\\{([^{}]+)\\}", with: "$1/$2", options: .regularExpression)
+        value = value.replacingOccurrences(of: "\\,", with: " ")
+        value = value.replacingOccurrences(of: "\\ldots", with: "…")
+        return value
     }
 
     private static func find(_ chars: [Character], _ target: Character, from: Int, to: Int) -> Int? {

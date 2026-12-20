@@ -34,9 +34,25 @@ struct SyntaxInteractiveBlock {
               let jsonRange = Range(match.range(at: 1), in: text),
               let fullRange = Range(match.range, in: text),
               let data = String(text[jsonRange]).data(using: .utf8),
-              let payload = try? JSONDecoder().decode(SyntaxInteractivePayload.self, from: data) else { return nil }
+              let object = try? JSONSerialization.jsonObject(with: data),
+              let normalizedData = Self.componentData(from: object),
+              let payload = try? JSONDecoder().decode(SyntaxInteractivePayload.self, from: normalizedData) else { return nil }
         self.payload = payload
         self.visibleText = text.replacingCharacters(in: fullRange, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func componentData(from object: Any) -> Data? {
+        // Accepte le format canonique et les variantes enveloppées {"component": {...}}
+        // ou {"result": {"component": {...}}} émises par certains modèles.
+        var value = object
+        for _ in 0..<3 {
+            guard let dictionary = value as? [String: Any] else { break }
+            if dictionary["kind"] != nil { return try? JSONSerialization.data(withJSONObject: dictionary) }
+            if let nested = dictionary["component"] { value = nested; continue }
+            if let nested = dictionary["result"] { value = nested; continue }
+            break
+        }
+        return nil
     }
 }
 
