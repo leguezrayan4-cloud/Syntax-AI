@@ -5,9 +5,15 @@ struct APIError: LocalizedError {
     var errorDescription: String? { message }
 }
 
-struct Quota: Decodable { let daily: Int; let used: Int; let left: Int }
-struct MeInfo: Decodable { let kind: String; let username: String?; let tier: String; let label: String; let quota: Quota }
-struct AuthUser: Decodable { let username: String; let tier: String }
+struct Quota: Decodable {
+    let daily: Int
+    let used: Int
+    let left: Int
+    let unlimited: Bool?
+    var displayText: String { unlimited == true ? "Illimité" : "\(left.formatted()) / \(daily.formatted())" }
+}
+struct MeInfo: Decodable { let kind: String; let username: String?; let tier: String; let label: String; let quota: Quota; let isAdmin: Bool? }
+struct AuthUser: Decodable { let username: String; let tier: String; let isAdmin: Bool? }
 struct AuthReply: Decodable { let token: String; let user: AuthUser }
 struct OKReply: Decodable { let ok: Bool }
 struct ActiveJobReply: Decodable { let jobId: String? }

@@ -37,7 +37,7 @@ enum Term {
     /// Rouge Syntax : suffisamment contrasté en mode clair comme en mode sombre.
     static var accent: Color { AccentChoice.current.color }
     static var accentSoft: Color { accent.opacity(0.14) }
-    static let onAccent = Color.black
+    static let onAccent = Color.white
     static let ok = adaptive(
         light: UIColor(red: 0.10, green: 0.55, blue: 0.30, alpha: 1),
         dark: UIColor(red: 0.29, green: 0.87, blue: 0.50, alpha: 1)
@@ -46,7 +46,46 @@ enum Term {
 
     /// Police système SF : lisible et proche des interfaces iOS modernes.
     static func mono(_ size: CGFloat = 15) -> Font {
-        .system(size: size, weight: .regular, design: .default)
+        .system(size: size, weight: .regular, design: .rounded)
+    }
+}
+
+
+/// Texte d'activité animé : un reflet discret traverse les lettres pendant qu'un outil travaille.
+/// L'animation s'arrête naturellement dès que la ligne n'est plus rendue comme active.
+struct ActivityShimmerText: View {
+    let value: String
+    var font: Font = Term.mono(11)
+    @State private var phase: CGFloat = -1
+
+    var body: some View {
+        Text(value)
+            .font(font)
+            .foregroundColor(Term.text)
+            .overlay {
+                GeometryReader { geometry in
+                    LinearGradient(
+                        colors: [.clear, .white.opacity(0.18), .white.opacity(0.92), .white.opacity(0.18), .clear],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                    .frame(width: max(geometry.size.width * 0.62, 42))
+                    .offset(x: phase * (geometry.size.width + max(geometry.size.width * 0.62, 42)))
+                    .mask {
+                        Text(value)
+                            .font(font)
+                            .lineLimit(2)
+                    }
+                }
+                .clipped()
+            }
+            .onAppear {
+                phase = -1
+                withAnimation(.linear(duration: 1.65).repeatForever(autoreverses: false)) {
+                    phase = 1
+                }
+            }
+            .accessibilityLabel(value)
     }
 }
 

@@ -676,25 +676,35 @@ struct MarkdownView: View {
                 GridRow {
                     ForEach(Array(header.enumerated()), id: \.offset) { i, cell in
                         Text(MarkdownInline.render(cell, style: style.bold))
+                            .fontWeight(.semibold)
+                            .foregroundColor(Term.accent)
                             .gridColumnAlignment(gridAlign(i, aligns))
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 9)
                     }
                 }
+                .background(Term.accent.opacity(0.10))
                 Rectangle()
                     .fill(Term.border)
                     .frame(height: 1)
                     .gridCellColumns(max(header.count, 1))
-                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                ForEach(Array(rows.enumerated()), id: \.offset) { rowIndex, row in
                     GridRow {
                         ForEach(Array(row.enumerated()), id: \.offset) { i, cell in
                             Text(MarkdownInline.render(cell, style: style))
+                                .foregroundColor(Term.text)
                                 .gridColumnAlignment(gridAlign(i, aligns))
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 8)
                         }
                     }
+                    .background(rowIndex.isMultiple(of: 2) ? Term.panel.opacity(0.35) : Color.clear)
                 }
             }
-            .padding(10)
+            .padding(8)
         }
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Term.panel.opacity(0.6)))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Term.border.opacity(0.7), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Term.panel.opacity(0.72)))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Term.border.opacity(0.72), lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }

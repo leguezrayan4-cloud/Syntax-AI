@@ -11,9 +11,19 @@ struct AuthView: View {
         ZStack {
             Term.background.ignoresSafeArea()
             VStack(alignment: .leading, spacing: 18) {
-                Text("$ syntax --login")
-                    .font(Term.mono(20))
-                    .foregroundColor(Term.accent)
+                VStack(alignment: .leading, spacing: 8) {
+                    Image("SyntaxLogo")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 64, height: 64)
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    Text("Bienvenue sur Syntax")
+                        .font(.system(size: 26, weight: .bold, design: .rounded))
+                        .foregroundColor(Term.text)
+                    Text("Connecte-toi pour retrouver tes conversations.")
+                        .font(.system(size: 14, weight: .regular, design: .rounded))
+                        .foregroundColor(Term.muted)
+                }
 
                 Picker("", selection: $register) {
                     Text("Connexion").tag(false)
@@ -45,7 +55,7 @@ struct AuthView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 12)
                         .background(Term.accent)
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
                 .disabled(busy || username.isEmpty || password.isEmpty)
 
@@ -84,8 +94,8 @@ struct AuthView: View {
             .foregroundColor(Term.text)
             .padding(12)
             .background(Term.panel)
-            .clipShape(RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Term.border, lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Term.border, lineWidth: 1))
         }
     }
 }

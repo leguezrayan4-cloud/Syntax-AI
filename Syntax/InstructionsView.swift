@@ -20,7 +20,7 @@ struct InstructionsView: View {
             Term.background.ignoresSafeArea()
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Label("$ instructions", systemImage: "slider.horizontal.3")
+                    Label("Instructions personnalisées", systemImage: "slider.horizontal.3")
                         .font(Term.mono(18))
                         .foregroundColor(Term.accent)
                     Spacer()

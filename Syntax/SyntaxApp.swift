@@ -165,6 +165,7 @@ struct SyntaxApp: App {
         WindowGroup {
             RootView(app: app)
                 .preferredColorScheme(appearance.colorScheme)
+                .tint(Term.accent)
                 .dynamicTypeSize(textSize.range)
         }
     }

@@ -72,7 +72,7 @@ struct SidebarView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 14) {
             topBar
             if let project = openedProject {
                 projectView(project)
@@ -81,7 +81,7 @@ struct SidebarView: View {
             }
             accountBottomRow
         }
-        .padding(14)
+        .padding(16)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(.regularMaterial)
         .background(Term.panel.ignoresSafeArea())
@@ -116,7 +116,7 @@ struct SidebarView: View {
     private var topBar: some View {
         HStack(spacing: 8) {
             Text("Syntax")
-                .font(.system(size: 22, weight: .bold, design: .rounded))
+                .font(.system(size: 24, weight: .bold, design: .rounded))
                 .foregroundColor(Term.text)
             Spacer()
             Button {
@@ -179,8 +179,8 @@ struct SidebarView: View {
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 9)
-            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Term.background))
-            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(Term.border, lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Term.background))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Term.border, lineWidth: 1))
 
             HStack(spacing: 8) {
                 utilityButton(title: "Nouveau projet", icon: "folder.badge.plus") {
@@ -217,8 +217,8 @@ struct SidebarView: View {
                             .padding(.vertical, 10)
                             .padding(.horizontal, 11)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Term.accentSoft))
-                            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(Term.accent.opacity(0.6), lineWidth: 1))
+                            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Term.accentSoft))
+                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Term.accent.opacity(0.6), lineWidth: 1))
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -268,14 +268,14 @@ struct SidebarView: View {
             }
             .foregroundColor(accent ? Term.accent : Term.text)
             .padding(.horizontal, 9)
-            .padding(.vertical, 9)
+            .padding(.vertical, 11)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .fill(accent ? Term.accentSoft : Term.panelElevated)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .stroke(accent ? Term.accent.opacity(0.35) : Term.border, lineWidth: 1)
             )
             .contentShape(Rectangle())
@@ -312,8 +312,8 @@ struct SidebarView: View {
                     .foregroundColor(Term.muted)
             }
             .padding(10)
-            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Term.panelElevated))
-            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(Term.danger.opacity(0.35), lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Term.panelElevated))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Term.danger.opacity(0.35), lineWidth: 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -340,7 +340,7 @@ struct SidebarView: View {
             Spacer(minLength: 0)
         }
         .padding(10)
-        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Term.panelElevated.opacity(0.55)))
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Term.panelElevated.opacity(0.55)))
     }
 
     // MARK: - Lignes projets et conversations
@@ -386,8 +386,8 @@ struct SidebarView: View {
             .padding(.horizontal, 11)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Term.panelElevated))
-            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(Term.accent.opacity(0.55), lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Term.panelElevated))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Term.accent.opacity(0.55), lineWidth: 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -459,11 +459,11 @@ struct SidebarView: View {
             .padding(.horizontal, 11)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .fill(isCurrent ? Term.accentSoft : Term.panelElevated)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .stroke(isCurrent ? Term.accent.opacity(0.85) : Term.border, lineWidth: isCurrent ? 1.5 : 1)
             )
             .contentShape(Rectangle())
@@ -593,7 +593,7 @@ struct SidebarView: View {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 10)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Term.accent))
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Term.accent))
             }
             .buttonStyle(.plain)
 
@@ -630,7 +630,7 @@ struct SidebarView: View {
         let name = isUser ? (app.me?.username ?? "Mon compte") : "Invité"
         let subtitle: String = {
             if isUser, let me = app.me {
-                return "\(me.label) · \(me.quota.left.formatted())/\(me.quota.daily.formatted()) tokens"
+                return (me.isAdmin == true ? "ADMIN · " : "") + "\(me.label) · \(me.quota.displayText) tokens"
             }
             return isUser ? "Compte" : "Espace invité"
         }()
@@ -894,8 +894,12 @@ private struct AccountSheet: View {
                             infoRow("pseudo", me.username ?? "-")
                             divider
                             infoRow("offre", me.label)
+                            if me.isAdmin == true {
+                                divider
+                                infoRow("statut", "ADMIN · quotas illimités")
+                            }
                             divider
-                            infoRow("tokens restants aujourd'hui", "\(me.quota.left.formatted()) / \(me.quota.daily.formatted())")
+                            infoRow("tokens restants aujourd'hui", me.quota.displayText)
                         }
                         .background(Term.panel)
                         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))

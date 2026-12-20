@@ -292,8 +292,7 @@ struct MainView: View {
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 6) {
                     Text(vm.displayTitle)
-                        .font(Term.mono(15))
-                        .fontWeight(.semibold)
+                        .font(.system(size: 16, weight: .semibold, design: .rounded))
                         .foregroundColor(Term.text)
                         .lineLimit(1)
                     if vm.currentIsLocked {
@@ -344,11 +343,11 @@ struct MainView: View {
             }
             .accessibilityLabel("Options de la conversation")
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 11)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
         .background(.ultraThinMaterial)
-        .background(Term.panel.opacity(0.94).ignoresSafeArea(.container, edges: .top))
-        .overlay(Rectangle().fill(Term.border).frame(height: 1), alignment: .bottom)
+        .background(Term.panel.opacity(0.88).ignoresSafeArea(.container, edges: .top))
+        .overlay(Rectangle().fill(Term.border.opacity(0.65)).frame(height: 0.5), alignment: .bottom)
     }
 
     @ViewBuilder
@@ -534,44 +533,72 @@ struct MainView: View {
     }
 
     private var emptyState: some View {
-        VStack(spacing: 18) {
-            Image("SyntaxLogo")
-                .resizable()
-                .scaledToFit()
-                .frame(width: 88, height: 88)
-                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .accessibilityHidden(true)
-            Text("$ par quoi on commence ?")
-                .font(Term.mono(14))
-                .foregroundColor(Term.muted)
+        VStack(spacing: 22) {
+            VStack(spacing: 10) {
+                Image("SyntaxLogo")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 66, height: 66)
+                    .clipShape(RoundedRectangle(cornerRadius: 19, style: .continuous))
+                    .accessibilityHidden(true)
+                Text("Comment je peux t'aider ?")
+                    .font(.system(size: 23, weight: .semibold, design: .rounded))
+                    .foregroundColor(Term.text)
+                Text("Écris une idée, pose une question ou lance un projet.")
+                    .font(Term.mono(11))
+                    .foregroundColor(Term.muted)
+                    .multilineTextAlignment(.center)
+            }
+            .padding(.bottom, 4)
+
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                ForEach(Starters.all, id: \.self) { starter in
+                ForEach(Array(Starters.all.enumerated()), id: \.offset) { index, starter in
                     Button {
                         Haptics.play(.navigation)
                         vm.input = starter
                         vm.send()
                         scrollRequest += 1
                     } label: {
-                        Text(starter)
-                            .font(Term.mono(12))
-                            .foregroundColor(Term.text)
-                            .multilineTextAlignment(.leading)
-                            .frame(maxWidth: .infinity, minHeight: 58, alignment: .leading)
-                            .padding(10)
-                            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Term.panelElevated))
-                            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(Term.accent.opacity(0.35), lineWidth: 0.5))
+                        VStack(alignment: .leading, spacing: 11) {
+                            Image(systemName: starterSymbol(index))
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundColor(Term.accent)
+                                .frame(width: 32, height: 32)
+                                .background(Circle().fill(Term.accentSoft))
+                            Text(starter)
+                                .font(Term.mono(11))
+                                .foregroundColor(Term.text)
+                                .multilineTextAlignment(.leading)
+                                .lineLimit(3)
+                                .frame(maxWidth: .infinity, minHeight: 42, alignment: .topLeading)
+                            HStack { Spacer(); Image(systemName: "arrow.up.right").font(.system(size: 10, weight: .semibold)).foregroundColor(Term.muted) }
+                        }
+                        .padding(13)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(RoundedRectangle(cornerRadius: 17, style: .continuous).fill(Term.panelElevated))
+                        .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).stroke(Term.border.opacity(0.8), lineWidth: 1))
                     }
                     .buttonStyle(.plain)
+                    .buttonStyle(SyntaxStarterButtonStyle())
                 }
             }
             if let projectName = vm.projectName(vm.currentProjectID) {
-                Label("Nouveau chat dans le projet « \(projectName) »", systemImage: "folder")
-                    .font(Term.mono(12))
+                Label("Nouveau chat dans « \(projectName) »", systemImage: "folder.fill")
+                    .font(Term.mono(11))
                     .foregroundColor(Term.accent)
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .background(Capsule().fill(Term.accentSoft))
             }
         }
+        .frame(maxWidth: 560)
         .frame(maxWidth: .infinity)
-        .padding(.top, 28)
+        .padding(.horizontal, 8)
+        .padding(.top, 38)
+        .transition(.opacity.combined(with: .move(edge: .bottom)))
+    }
+
+    private func starterSymbol(_ index: Int) -> String {
+        ["sparkles", "magnifyingglass", "lightbulb", "terminal", "chart.bar", "pencil.line"][index % 6]
     }
 
 
@@ -726,8 +753,9 @@ struct MainView: View {
         .padding(.horizontal, 12)
         .padding(.top, 8)
         .padding(.bottom, 8)
-        .background(Term.panel.ignoresSafeArea(edges: .bottom))
-        .overlay(Rectangle().fill(Term.border).frame(height: 1), alignment: .top)
+        .background(.ultraThinMaterial)
+        .background(Term.panel.opacity(0.94).ignoresSafeArea(edges: .bottom))
+        .overlay(Rectangle().fill(Term.border.opacity(0.65)).frame(height: 0.5), alignment: .top)
     }
 
     /// Fichiers prêts à être joints : nom et croix pour les retirer.
@@ -909,10 +937,10 @@ struct MainView: View {
                         .padding(.vertical, 8)
                         .frame(maxWidth: .infinity)
                 } else {
-                    Text("$")
-                        .font(Term.mono(15 * scale))
+                    Text("</>")
+                        .font(.system(size: 12 * scale, weight: .bold, design: .rounded))
                         .foregroundColor(Term.accent)
-                        .padding(.leading, 12)
+                        .padding(.leading, 13)
                     TextField(editingMessageID != nil ? "Modifie ton message…" : "écris un message…", text: $vm.input, axis: .vertical)
                         .focused($inputFocused)
                         .font(Term.mono(15 * scale))
@@ -923,10 +951,10 @@ struct MainView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            .frame(minHeight: 42 * scale, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 21, style: .continuous).fill(Term.background))
+            .frame(minHeight: 46 * scale, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Term.background))
             .overlay(
-                RoundedRectangle(cornerRadius: 21, style: .continuous)
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
                     .stroke(dictation.isRecording ? Term.accent.opacity(0.65) : Term.border, lineWidth: 1)
             )
 
@@ -1140,13 +1168,14 @@ struct MessageView: View {
                     .textSelection(.enabled)
                     .padding(.horizontal, 13)
                     .padding(.vertical, 10)
-                    .background(Term.panel)
-                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .background(Term.panelElevated)
+                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .stroke(message.queued ? Term.accent.opacity(0.7) : Term.accent.opacity(0.35),
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .stroke(message.queued ? Term.accent.opacity(0.75) : Term.border.opacity(0.55),
                                     style: StrokeStyle(lineWidth: 1, dash: message.queued ? [4, 3] : []))
                     )
+                    .shadow(color: .black.opacity(0.08), radius: 8, x: 0, y: 3)
 
                 AttachmentChips(names: Attachments.parse(message.text).files)
 
@@ -1334,9 +1363,14 @@ struct TerminalActivityLine: View {
                     status
                     ActivityIcon(key: activity.icon, fallback: isReasoning ? "brain" : "wrench.and.screwdriver")
                         .foregroundColor(iconColor)
-                    Text(title)
-                        .foregroundColor(titleColor)
-                        .lineLimit(2)
+                    Group {
+                        if activity.running {
+                            ActivityShimmerText(value: title)
+                        } else {
+                            Text(title).foregroundColor(titleColor)
+                        }
+                    }
+                    .lineLimit(2)
                     if hasDetails {
                         Text(activity.expanded ? "▾" : "▸")
                             .foregroundColor(Term.muted)
@@ -1414,12 +1448,12 @@ struct TerminalActivityLine: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.vertical, 8)
-            .padding(.horizontal, 9)
+            .padding(.vertical, 10)
+            .padding(.horizontal, 11)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Term.panel.opacity(0.7)))
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Term.panel.opacity(0.78)))
             .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .stroke(Term.border.opacity(0.6), lineWidth: 1)
             )
         } else {
@@ -1440,12 +1474,12 @@ struct TerminalActivityLine: View {
                                color: activity.failed ? Term.danger : Term.text.opacity(0.85))
                 }
             }
-            .padding(.vertical, 7)
-            .padding(.horizontal, 9)
+            .padding(.vertical, 9)
+            .padding(.horizontal, 11)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Term.panel.opacity(0.7)))
+            .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Term.panel.opacity(0.78)))
             .overlay(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
                     .stroke(Term.border.opacity(0.6), lineWidth: 1)
             )
         }
@@ -1570,4 +1604,13 @@ enum Starters {
 /// Ferme le clavier, où que l'on tape hors de la zone de saisie.
 func dismissKeyboard() {
     UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+}
+
+private struct SyntaxStarterButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .opacity(configuration.isPressed ? 0.88 : 1)
+            .animation(.spring(response: 0.24, dampingFraction: 0.72), value: configuration.isPressed)
+    }
 }

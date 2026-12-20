@@ -289,8 +289,12 @@ struct SettingsView: View {
                 row("pseudo", me.username ?? "-")
                 divider
                 row("offre", me.label)
+                if me.isAdmin == true {
+                    divider
+                    row("statut", "ADMIN · quotas illimités")
+                }
                 divider
-                row("tokens restants aujourd'hui", "\(me.quota.left.formatted()) / \(me.quota.daily.formatted())")
+                row("tokens restants aujourd'hui", me.quota.displayText)
                 divider
                 Button {
                     Haptics.play(.warning)
@@ -328,7 +332,7 @@ struct SettingsView: View {
     // MARK: - Apparence
 
     private var appearanceSection: some View {
-        section("// apparence") {
+        section("Apparence") {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Mode d'apparence")
                     .font(Term.mono(13))
@@ -605,11 +609,11 @@ struct SettingsView: View {
     @ViewBuilder
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(Term.mono(12)).foregroundColor(Term.muted)
+            Text(title).font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundColor(Term.muted)
             VStack(spacing: 0) { content() }
                 .background(Term.panel)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Term.border, lineWidth: 1))
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Term.border.opacity(0.8), lineWidth: 1))
         }
     }
 

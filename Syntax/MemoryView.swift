@@ -13,8 +13,8 @@ struct MemoryView: View {
             Term.background.ignoresSafeArea()
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Label("$ mémoire", systemImage: "brain.head.profile")
-                        .font(Term.mono(18))
+                    Label("Mémoire", systemImage: "brain.head.profile")
+                        .font(.system(size: 20, weight: .bold, design: .rounded))
                         .foregroundColor(Term.accent)
                     Spacer()
                     Button("OK") {
@@ -29,7 +29,7 @@ struct MemoryView: View {
                     .clipShape(Capsule())
                 }
                 Text("Syntax note de lui-même ce qui est utile à retenir de toi, le corrige quand ça change et l'oublie si tu le lui demandes. Tu peux aussi ajouter ou supprimer des notes ici.")
-                    .font(Term.mono(12))
+                    .font(.system(size: 13, weight: .regular, design: .rounded))
                     .foregroundColor(Term.muted)
                     .fixedSize(horizontal: false, vertical: true)
 
@@ -40,8 +40,8 @@ struct MemoryView: View {
                         .padding(.horizontal, 12)
                         .padding(.vertical, 10)
                         .background(Term.panel)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Term.border, lineWidth: 1))
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Term.border, lineWidth: 1))
                     Button {
                         Haptics.play(.navigation)
                         Task { await add() }
@@ -50,7 +50,7 @@ struct MemoryView: View {
                             .font(.system(size: 15, weight: .bold))
                             .foregroundColor(Term.onAccent)
                             .frame(width: 40, height: 40)
-                            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Term.accent))
+                            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Term.accent))
                     }
                     .disabled(newText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     .opacity(newText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.45 : 1)
@@ -111,8 +111,8 @@ struct MemoryView: View {
                                 }
                                 .padding(12)
                                 .background(Term.panel)
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Term.border, lineWidth: 1))
+                                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Term.border, lineWidth: 1))
                             }
                         }
                         .padding(.bottom, 12)
