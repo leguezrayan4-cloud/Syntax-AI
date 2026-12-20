@@ -971,7 +971,12 @@ struct MessageView: View {
         if message.role == "user" {
             userMessage
         } else {
+            // Réponse de Syntax : fine barre verte à gauche, pour la distinguer de tes messages.
             assistantMessage
+                .overlay(alignment: .leading) {
+                    Rectangle().fill(Term.ok.opacity(0.7)).frame(width: 2)
+                }
+                .padding(.leading, 12)
         }
     }
 
@@ -1007,7 +1012,13 @@ struct MessageView: View {
                     .padding(.leading, 20)
             }
         }
+        .padding(.vertical, 7)
+        .padding(.horizontal, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Term.accent.opacity(0.10))
+        .overlay(alignment: .leading) {
+            Rectangle().fill(Term.accent).frame(width: 2)
+        }
     }
 
     private var bubbleUserMessage: some View {
@@ -1173,6 +1184,7 @@ struct TerminalActivityLog: View {
             }
         }
         .padding(.vertical, 1)
+        .padding(.leading, 14)
     }
 }
 
