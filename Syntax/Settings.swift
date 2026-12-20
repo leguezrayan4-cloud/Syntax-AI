@@ -278,7 +278,7 @@ struct SettingsView: View {
                 divider
                 row("offre", me.label)
                 divider
-                row("messages restants aujourd'hui", "\(me.quota.left) / \(me.quota.daily)")
+                row("tokens restants aujourd'hui", "\(me.quota.left.formatted()) / \(me.quota.daily.formatted())")
                 divider
                 Button {
                     Haptics.play(.warning)

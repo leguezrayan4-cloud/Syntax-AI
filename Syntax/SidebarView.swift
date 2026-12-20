@@ -624,7 +624,7 @@ struct SidebarView: View {
         let name = isUser ? (app.me?.username ?? "Mon compte") : "Invité"
         let subtitle: String = {
             if isUser, let me = app.me {
-                return "\(me.label) · \(me.quota.left)/\(me.quota.daily) messages"
+                return "\(me.label) · \(me.quota.left.formatted())/\(me.quota.daily.formatted()) tokens"
             }
             return isUser ? "Compte" : "Espace invité"
         }()
@@ -889,7 +889,7 @@ private struct AccountSheet: View {
                             divider
                             infoRow("offre", me.label)
                             divider
-                            infoRow("messages restants aujourd'hui", "\(me.quota.left) / \(me.quota.daily)")
+                            infoRow("tokens restants aujourd'hui", "\(me.quota.left.formatted()) / \(me.quota.daily.formatted())")
                         }
                         .background(Term.panel)
                         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
