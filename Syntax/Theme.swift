@@ -56,36 +56,46 @@ enum Term {
 struct ActivityShimmerText: View {
     let value: String
     var font: Font = Term.mono(11)
-    @State private var phase: CGFloat = -1
 
     var body: some View {
-        Text(value)
-            .font(font)
-            .foregroundColor(Term.text)
-            .overlay {
-                GeometryReader { geometry in
-                    LinearGradient(
-                        colors: [.clear, .white.opacity(0.18), .white.opacity(0.92), .white.opacity(0.18), .clear],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    )
-                    .frame(width: max(geometry.size.width * 0.62, 42))
-                    .offset(x: phase * (geometry.size.width + max(geometry.size.width * 0.62, 42)))
-                    .mask {
-                        Text(value)
-                            .font(font)
-                            .lineLimit(2)
+        TimelineView(.animation) { context in
+            let progress = context.date.timeIntervalSinceReferenceDate
+                .truncatingRemainder(dividingBy: 1.65) / 1.65
+
+            Text(value)
+                .font(font)
+                .foregroundColor(Term.text)
+                .overlay {
+                    GeometryReader { geometry in
+                        let textWidth = geometry.size.width
+                        let bandWidth = max(34, textWidth * 0.42)
+                        let travel = textWidth + bandWidth
+
+                        LinearGradient(
+                            stops: [
+                                .init(color: .clear, location: 0),
+                                .init(color: .white.opacity(0.22), location: 0.30),
+                                .init(color: .white.opacity(0.95), location: 0.50),
+                                .init(color: .white.opacity(0.22), location: 0.70),
+                                .init(color: .clear, location: 1)
+                            ],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                        .frame(width: bandWidth, height: geometry.size.height)
+                        .offset(x: -bandWidth + CGFloat(progress) * travel)
+                        .frame(width: textWidth, height: geometry.size.height, alignment: .leading)
+                        .mask {
+                            Text(value)
+                                .font(font)
+                                .frame(width: textWidth, height: geometry.size.height, alignment: .leading)
+                        }
                     }
+                    .allowsHitTesting(false)
                 }
                 .clipped()
-            }
-            .onAppear {
-                phase = -1
-                withAnimation(.linear(duration: 1.65).repeatForever(autoreverses: false)) {
-                    phase = 1
-                }
-            }
-            .accessibilityLabel(value)
+        }
+        .accessibilityLabel(value)
     }
 }
 
