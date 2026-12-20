@@ -450,7 +450,8 @@ struct MainView: View {
                                     Task { await vm.retry(messageID: msg.id) }
                                 },
                                 onSpeak: { toggleSpeak(msg) },
-                                onToggleActivity: { aid in toggleActivity(msg.id, aid: aid) }
+                                onToggleActivity: { aid in toggleActivity(msg.id, aid: aid) },
+                                onSubmitInteractive: { answer in vm.input = answer; vm.send(); scrollRequest += 1 }
                             )
                             .id(msg.id)
                             .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 6)), removal: .opacity))
@@ -1075,6 +1076,7 @@ struct MessageView: View {
     let onRetry: () -> Void
     let onSpeak: () -> Void
     let onToggleActivity: (String) -> Void
+    let onSubmitInteractive: (String) -> Void
 
     var body: some View {
         if message.role == "user" {
@@ -1198,15 +1200,23 @@ struct MessageView: View {
             // Le menu contextuel (copier/réessayer/lecture) est posé ici, pas sur tout le
             // message : un appui long sur le journal d'activité ne doit pas l'ouvrir.
             if !message.text.isEmpty {
-                MarkdownView(text: message.text, font: aiFont, scale: scale, trailingCursor: showsAnswerCursor)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
-                    .contextMenu {
-                        Button { onCopy() } label: { Label("Copier", systemImage: "doc.on.doc") }
-                        Button { onRetry() } label: { Label("Réessayer", systemImage: "arrow.clockwise") }
-                            .disabled(busy)
-                        Button { onSpeak() } label: { Label("Lecture à voix haute", systemImage: "speaker.wave.2.fill") }
+                let interactive = SyntaxInteractiveBlock(text: message.text)
+                VStack(alignment: .leading, spacing: 12) {
+                    let renderedText = interactive?.visibleText ?? message.text
+                    if !renderedText.isEmpty {
+                        MarkdownView(text: renderedText, font: aiFont, scale: scale, trailingCursor: showsAnswerCursor)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                            .contextMenu {
+                                Button { onCopy() } label: { Label("Copier", systemImage: "doc.on.doc") }
+                                Button { onRetry() } label: { Label("Réessayer", systemImage: "arrow.clockwise") }.disabled(busy)
+                                Button { onSpeak() } label: { Label("Lecture à voix haute", systemImage: "speaker.wave.2.fill") }
+                            }
                     }
+                    if let interactive {
+                        SyntaxInteractiveView(payload: interactive.payload, onSubmit: onSubmitInteractive)
+                    }
+                }
             }
 
             // Les boutons n'apparaissent qu'une fois la réponse complète : pendant que ce
