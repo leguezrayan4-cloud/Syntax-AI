@@ -213,7 +213,7 @@ final class SpeechOutput: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
         try? session.setCategory(.playback, mode: .spokenAudio, options: .duckOthers)
         try? session.setActive(true)
 
-        let utterance = AVSpeechUtterance(string: String(clean.prefix(4000)))
+        let utterance = AVSpeechUtterance(string: String(SpeechText.clean(clean).prefix(4000)))
         utterance.voice = bestFrenchVoice()
         utterance.rate = SpeechSpeed.current.rate
         currentUtterance = utterance
@@ -263,5 +263,30 @@ final class SpeechOutput: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
         let frFR = all.filter { $0.language == "fr-FR" }
         let candidates = frFR.isEmpty ? all : frFR
         return candidates.max { $0.quality.rawValue < $1.quality.rawValue } ?? AVSpeechSynthesisVoice(language: "fr-FR")
+    }
+}
+
+
+/// Prépare un texte pour la lecture : ni emojis, ni symboles markdown, ni blocs de code, ni liens.
+enum SpeechText {
+    static func clean(_ text: String) -> String {
+        var s = text
+        s = s.replacingOccurrences(of: "```[\\s\\S]*?```", with: " (bloc de code omis) ", options: .regularExpression)
+        s = s.replacingOccurrences(of: "\\[([^\\]]+)\\]\\([^)]*\\)", with: "$1", options: .regularExpression)
+        s = s.replacingOccurrences(of: "https?://\\S+", with: " lien ", options: .regularExpression)
+        s = s.replacingOccurrences(of: "(?m)^\\s*([-+•]|\\d+\\.)\\s+", with: "", options: .regularExpression)
+        s = s.replacingOccurrences(of: "[*_`#>|~]", with: "", options: .regularExpression)
+        let scalars = s.unicodeScalars.filter { !isEmojiLike($0) }
+        s = String(String.UnicodeScalarView(scalars))
+        s = s.replacingOccurrences(of: "[ \\t]{2,}", with: " ", options: .regularExpression)
+        s = s.replacingOccurrences(of: "\\n{3,}", with: "\n\n", options: .regularExpression)
+        return s.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func isEmojiLike(_ u: Unicode.Scalar) -> Bool {
+        if u.properties.isEmojiPresentation { return true }
+        if u.value > 0xFF && u.properties.isEmoji { return true }
+        if (0x2600...0x27BF).contains(u.value) || (0x1F300...0x1FAFF).contains(u.value) { return true }
+        return u.value == 0xFE0F || u.value == 0x200D
     }
 }

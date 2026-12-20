@@ -72,9 +72,11 @@ struct MainView: View {
                 if let err = vm.errorText { errorBar(err) }
                 inputBar
             }
+            // Le chat est poussé vers la droite par le panneau latéral (il ne passe plus dessous).
+            .offset(x: showDrawer ? 312 : 0)
 
             if showDrawer {
-                Color.black.opacity(0.45)
+                Color.clear
                     .ignoresSafeArea()
                     .onTapGesture {
                         withAnimation(.easeOut(duration: 0.2)) { showDrawer = false }
@@ -971,12 +973,7 @@ struct MessageView: View {
         if message.role == "user" {
             userMessage
         } else {
-            // Réponse de Syntax : fine barre verte à gauche, pour la distinguer de tes messages.
             assistantMessage
-                .overlay(alignment: .leading) {
-                    Rectangle().fill(Term.ok.opacity(0.7)).frame(width: 2)
-                }
-                .padding(.leading, 12)
         }
     }
 

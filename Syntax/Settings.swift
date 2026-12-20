@@ -235,27 +235,35 @@ struct SettingsView: View {
     private var appearance: AppearanceMode { AppearanceMode(rawValue: appearanceRaw) ?? .system }
     private var textSize: TextSizeOption { TextSizeOption(rawValue: textSizeRaw) ?? .system }
 
+    /// En-tête des réglages : reste affiché en haut, même en bas de la liste.
+    private var settingsHeader: some View {
+            HStack {
+                Label("$ réglages", systemImage: "gearshape.fill")
+                    .font(Term.mono(18))
+                    .foregroundColor(Term.accent)
+                Spacer()
+                Button("OK") {
+                    Haptics.play(.navigation)
+                    dismiss()
+                }
+                .font(Term.mono(15))
+                .foregroundColor(Term.accent)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(Term.accentSoft)
+                .clipShape(Capsule())
+            }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(Term.background)
+        .overlay(Rectangle().fill(Term.border).frame(height: 0.5), alignment: .bottom)
+    }
+
     var body: some View {
         ZStack {
             Term.background.ignoresSafeArea()
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    HStack {
-                        Label("$ réglages", systemImage: "gearshape.fill")
-                            .font(Term.mono(18))
-                            .foregroundColor(Term.accent)
-                        Spacer()
-                        Button("OK") {
-                            Haptics.play(.navigation)
-                            dismiss()
-                        }
-                        .font(Term.mono(15))
-                        .foregroundColor(Term.accent)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(Term.accentSoft)
-                        .clipShape(Capsule())
-                    }
 
                     accountSection
                     appearanceSection
@@ -266,6 +274,7 @@ struct SettingsView: View {
                 .padding(16)
                 .padding(.bottom, 24)
             }
+            .safeAreaInset(edge: .top, spacing: 0) { settingsHeader }
         }
         .preferredColorScheme(appearance.colorScheme)
         .sheet(isPresented: $showTasks) { TasksView() }
