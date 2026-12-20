@@ -171,6 +171,11 @@ struct MainView: View {
                 speech.stop()
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .syntaxInteractiveSubmit)) { notification in
+            guard let response = notification.object as? String, !response.isEmpty else { return }
+            vm.input = response
+            sendCurrent()
+        }
         .onChange(of: vm.currentSessionToken) { _ in
             // Changement de conversation : on abandonne une éventuelle modification en cours.
             editingMessageID = nil

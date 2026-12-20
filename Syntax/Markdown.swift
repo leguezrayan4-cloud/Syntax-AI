@@ -578,7 +578,10 @@ struct MarkdownView: View {
     }
 
     private func codeBlockView(lang: String?, text: String) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        if (lang ?? "").lowercased().trimmingCharacters(in: .whitespaces) == "syntax-ui" {
+            return AnyView(SyntaxInteractiveBlock(source: text))
+        }
+        return AnyView(VStack(alignment: .leading, spacing: 0) {
             if let lang = lang, !lang.isEmpty {
                 Text(lang.uppercased())
                     .font(Term.mono(10))
@@ -611,7 +614,7 @@ struct MarkdownView: View {
                     .padding(8)
             }
             .buttonStyle(.plain)
-        }
+        })
     }
 
     private func quoteView(text: String) -> some View {

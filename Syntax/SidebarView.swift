@@ -386,8 +386,8 @@ struct SidebarView: View {
             .padding(.horizontal, 11)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Term.panelElevated))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Term.accent.opacity(0.55), lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: 15, style: .continuous).fill(Term.panelElevated))
+            .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).stroke(Term.border, lineWidth: 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -536,91 +536,117 @@ struct SidebarView: View {
 
     private func projectView(_ project: ServerProject) -> some View {
         let items = ordered(vm.conversations.filter { $0.projectId == project.id })
-        return VStack(alignment: .leading, spacing: 10) {
+        let canManage = project.role == nil || project.role == "owner"
+        return VStack(alignment: .leading, spacing: 13) {
             HStack(spacing: 8) {
                 Button {
                     Haptics.play(.navigation)
-                    withAnimation(.easeOut(duration: 0.2)) { openedProjectID = nil }
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) { openedProjectID = nil }
                 } label: {
                     Label("Projets", systemImage: "chevron.left")
-                        .font(Term.mono(12))
+                        .font(.system(size: 12, weight: .semibold))
                         .foregroundColor(Term.accent)
                 }
                 .buttonStyle(.plain)
                 Spacer(minLength: 4)
-                Text(project.name)
-                    .font(Term.mono(14))
-                    .fontWeight(.semibold)
-                    .foregroundColor(Term.text)
-                    .lineLimit(1)
                 Menu {
-                    Button {
-                        beginRenameProject(project)
-                    } label: {
-                        Label("Renommer", systemImage: "pencil")
-                    }
-                    Button(role: .destructive) {
-                        Haptics.play(.warning)
-                        deleteTarget = .project(project)
-                    } label: {
-                        Label("Supprimer le projet", systemImage: "trash")
+                    Button { membersProject = project } label: { Label("Gérer les membres", systemImage: "person.2") }
+                    if canManage {
+                        Button { beginRenameProject(project) } label: { Label("Renommer", systemImage: "pencil") }
+                        Divider()
+                        Button(role: .destructive) {
+                            Haptics.play(.warning)
+                            deleteTarget = .project(project)
+                        } label: { Label("Supprimer le projet", systemImage: "trash") }
                     }
                 } label: {
-                    Text("⋯").font(Term.mono(18)).foregroundColor(Term.text)
-                        .font(.system(size: 16))
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundColor(Term.muted)
-                        .frame(width: 28, height: 28)
-                        .contentShape(Rectangle())
+                        .frame(width: 34, height: 30)
+                        .background(Term.panelElevated, in: Capsule())
                 }
                 .accessibilityLabel("Options du projet")
             }
+
+            HStack(spacing: 12) {
+                Image(systemName: "folder.fill")
+                    .font(.system(size: 21, weight: .medium))
+                    .foregroundColor(Term.accent)
+                    .frame(width: 48, height: 48)
+                    .background(Term.accentSoft, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(project.name)
+                        .font(.system(size: 17, weight: .bold, design: .rounded))
+                        .foregroundColor(Term.text)
+                        .lineLimit(2)
+                    HStack(spacing: 7) {
+                        Text("\(items.count) conversation\(items.count > 1 ? "s" : "")")
+                        if let role = project.role, role != "owner" {
+                            Text("·")
+                            Text(role == "reader" ? "Accès lecteur" : "Accès éditeur")
+                        } else if project.shared == true {
+                            Text("·")
+                            Text("Projet partagé")
+                        }
+                    }
+                    .font(.system(size: 11))
+                    .foregroundColor(Term.muted)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(13)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Term.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Term.border, lineWidth: 1))
 
             Button {
                 Haptics.play(.navigation)
                 vm.newChat(projectID: project.id)
                 onClose()
             } label: {
-                HStack(spacing: 6) {
-                    Text("+").font(Term.mono(18)).foregroundColor(Term.text)
-                        .font(.system(size: 11, weight: .semibold))
-                    Text("Nouvelle conversation dans ce projet")
-                        .font(Term.mono(11))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.9)
-                    Spacer(minLength: 0)
-                }
-                .foregroundColor(Term.onAccent)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Term.accent))
+                Label("Nouvelle conversation", systemImage: "plus")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(Term.onAccent)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 13)
+                    .background(Term.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
             .buttonStyle(.plain)
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 7) {
                     if items.isEmpty {
-                        emptyHint(icon: "folder",
-                                  text: "Aucune conversation dans ce projet. Ajoute une conversation avec « … » ou démarre-en une nouvelle.")
-                    } else {
-                        Text("\(items.count) conversation\(items.count > 1 ? "s" : "")")
-                            .font(Term.mono(10))
-                            .foregroundColor(Term.muted)
-                            .padding(.horizontal, 4)
-                        ForEach(items) { c in
-                            conversationRow(c, showProject: false)
+                        VStack(spacing: 10) {
+                            Image(systemName: "bubble.left.and.bubble.right")
+                                .font(.system(size: 25, weight: .light))
+                                .foregroundColor(Term.muted)
+                            Text("Ce projet est encore vide")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundColor(Term.text)
+                            Text("Crée une conversation pour commencer à organiser ton travail ici.")
+                                .font(.system(size: 12))
+                                .foregroundColor(Term.muted)
+                                .multilineTextAlignment(.center)
                         }
-                        Text("Appui long sur une conversation pour la retirer du projet, la renommer ou la supprimer.")
-                            .font(Term.mono(10))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 30)
+                        .padding(.horizontal, 12)
+                        .background(Term.panel.opacity(0.75), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    } else {
+                        Text("RÉCENTES")
+                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                            .tracking(1.1)
                             .foregroundColor(Term.muted)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.top, 6)
                             .padding(.horizontal, 4)
+                            .padding(.top, 3)
+                        ForEach(items) { c in conversationRow(c, showProject: false) }
                     }
                 }
-                .padding(.bottom, 6)
+                .padding(.bottom, 8)
             }
         }
+        .animation(.spring(response: 0.32, dampingFraction: 0.86), value: items.count)
     }
 
     // MARK: - Compte + réglages en bas
