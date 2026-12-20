@@ -7,6 +7,8 @@ struct SyntaxInteractivePayload: Decodable {
         var type: String
         var required: Bool?
         var options: [String]?
+        var correctAnswer: String?
+        var explanation: String?
     }
     struct Action: Decodable, Identifiable { var id: String; var label: String }
     var kind: String
@@ -44,6 +46,7 @@ struct SyntaxInteractiveView: View {
     @State private var values: [String: String] = [:]
     @State private var multiple: [String: Set<String>] = [:]
     @State private var submitted = false
+    @State private var quizScore: (correct: Int, total: Int)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -53,6 +56,18 @@ struct SyntaxInteractiveView: View {
             }
             if let description = payload.description, !description.isEmpty {
                 Text(description).font(Term.mono(12)).foregroundColor(Term.muted)
+            }
+            if let score = quizScore {
+                Text("Résultat : \(score.correct)/\(score.total)")
+                    .font(Term.mono(13).weight(.bold)).foregroundColor(Term.accent)
+                ForEach((payload.fields ?? []).filter { $0.correctAnswer != nil }) { field in
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(field.label + " — " + (isCorrect(field) ? "Bonne réponse" : "À revoir"))
+                            .font(Term.mono(11).weight(.semibold)).foregroundColor(Term.text)
+                        Text("Réponse : \(field.correctAnswer ?? "")" + (field.explanation.map { " · " + $0 } ?? ""))
+                            .font(Term.mono(10)).foregroundColor(Term.muted)
+                    }
+                }
             }
             switch payload.kind {
             case "questionnaire", "quiz": fieldsView
@@ -116,6 +131,15 @@ struct SyntaxInteractiveView: View {
         }.disabled(submitted || !(payload.fields ?? []).allSatisfy { field in field.required == false || !(values[field.id] ?? "").isEmpty || !(multiple[field.id] ?? []).isEmpty })
     }
 
+    private func isCorrect(_ field: SyntaxInteractivePayload.Field) -> Bool {
+        guard let answer = field.correctAnswer else { return false }
+        if field.type == "multiple_choice" {
+            let expected = Set(answer.split(separator: "|").map(String.init))
+            return (multiple[field.id] ?? []) == expected
+        }
+        return values[field.id] == answer
+    }
+
     private func submit() {
         var result: [String: Any] = [:]
         for field in payload.fields ?? [] {
@@ -123,6 +147,13 @@ struct SyntaxInteractiveView: View {
             else { result[field.label] = values[field.id] ?? "" }
         }
         guard let data = try? JSONSerialization.data(withJSONObject: result, options: [.sortedKeys]), let json = String(data: data, encoding: .utf8) else { return }
+        if payload.kind == "quiz" {
+            let scored = (payload.fields ?? []).filter { $0.correctAnswer != nil }
+            if !scored.isEmpty {
+                let correct = scored.filter { isCorrect($0) }.count
+                quizScore = (correct, scored.count)
+            }
+        }
         submitted = true
         onSubmit("Voici mes réponses au composant « \(payload.title) » : \(json). Analyse-les et poursuis.")
     }
