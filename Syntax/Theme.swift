@@ -121,6 +121,24 @@ struct ActionChipButtonStyle: ButtonStyle {
     }
 }
 
+/// Pastille des boutons icône de l'en-tête : fond et contour de l'accent, toujours lisibles
+/// (jamais grisés, même pendant une génération).
+extension View {
+    func headerIconChip() -> some View {
+        self
+            .frame(width: 40, height: 40)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Term.accentSoft)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(Term.accent.opacity(0.35), lineWidth: 1)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+}
+
 /// Bouton principal de l’identité Syntax.
 struct AccentButtonStyle: ButtonStyle {
     var enabled: Bool = true

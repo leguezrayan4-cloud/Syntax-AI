@@ -130,7 +130,10 @@ struct MainView: View {
         .simultaneousGesture(
             DragGesture(minimumDistance: 30)
                 .onEnded { v in
-                    if !showDrawer && v.translation.width > 90 && abs(v.translation.height) < 70 {
+                    // Ouverture : seulement depuis le bord gauche de l'écran (comme le geste retour d'iOS),
+                    // pour ne pas l'activer par accident pendant la lecture, le défilement ou la sélection.
+                    let fromLeftEdge = v.startLocation.x < 24
+                    if !showDrawer && fromLeftEdge && v.translation.width > 90 && abs(v.translation.height) < 70 {
                         withAnimation(.easeOut(duration: 0.2)) { showDrawer = true }
                     }
                     // Panneau ouvert : un glissement vers la gauche le referme.
@@ -329,10 +332,9 @@ struct MainView: View {
                 vm.newChat()
             } label: {
                 Image(systemName: "square.and.pencil")
-                    .font(.system(size: 18, weight: .medium))
-                    .foregroundColor(Term.muted)
-                    .frame(width: 38, height: 38)
-                    .contentShape(Rectangle())
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundColor(Term.accent)
+                    .headerIconChip()
             }
             .accessibilityLabel("Nouvelle conversation")
 
@@ -341,10 +343,9 @@ struct MainView: View {
                 headerMenu
             } label: {
                 Image(systemName: "ellipsis")
-                    .font(.system(size: 19, weight: .medium))
-                    .foregroundColor(Term.text)
-                    .frame(width: 38, height: 38)
-                    .contentShape(Rectangle())
+                    .font(.system(size: 19, weight: .semibold))
+                    .foregroundColor(Term.accent)
+                    .headerIconChip()
             }
             .accessibilityLabel("Options de la conversation")
         }
