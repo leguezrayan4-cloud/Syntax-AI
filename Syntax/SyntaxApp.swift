@@ -27,6 +27,9 @@ final class AppModel: ObservableObject {
     @Published var unlocking = false
     @Published var lockError: String?
     @Published var authError: String?
+    /// Déclenche une courte animation de bienvenue juste après une connexion réussie
+    /// (compte ou invité), avant d'afficher l'app. Remis à `false` par l'overlay lui-même.
+    @Published var justAuthenticated = false
 
     init() {
         // Comme l'ancienne version : si Face ID est activé, l'app démarre verrouillée
@@ -88,7 +91,9 @@ final class AppModel: ObservableObject {
             let reply = try await API.send(AuthReply.self, "POST", path,
                                            body: ["username": username, "password": password])
             Session.token = reply.token
+            let wasSignedOut = phase == .signedOut
             await refreshMe()
+            if wasSignedOut && phase != .signedOut { justAuthenticated = true }
         } catch {
             authError = error.localizedDescription
         }
@@ -96,7 +101,9 @@ final class AppModel: ObservableObject {
 
     func continueAsGuest() async {
         authError = nil
+        let wasSignedOut = phase == .signedOut
         await refreshMe()
+        if wasSignedOut && phase != .signedOut { justAuthenticated = true }
     }
 
     func logout() async {
@@ -208,6 +215,11 @@ struct RootView: View {
                 LockView(app: app)
                     .transition(.opacity)
                     .zIndex(10)
+            }
+            if app.justAuthenticated {
+                ConnectSuccessOverlay(app: app)
+                    .transition(.opacity)
+                    .zIndex(11)
             }
         }
         .animation(.easeOut(duration: 0.3), value: app.phase)

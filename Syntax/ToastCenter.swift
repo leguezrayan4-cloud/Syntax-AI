@@ -41,6 +41,12 @@ final class ToastCenter: ObservableObject {
     static let minDuration: Double = 1
     static let maxDuration: Double = 10
 
+    // Tâche d'auto-disparition du toast affiché. On la garde pour pouvoir l'annuler
+    // explicitement : sans ça, un ancien minuteur pouvait, dans certains enchaînements
+    // (plusieurs toasts coup sur coup, app repassée en arrière-plan pendant l'attente),
+    // ne jamais se déclencher correctement et laisser le message affiché pour de bon.
+    private var dismissTask: Task<Void, Never>?
+
     private var configuredDuration: Double {
         let defaults = UserDefaults.standard
         let stored = defaults.object(forKey: Self.durationKey) == nil ? 3 : defaults.double(forKey: Self.durationKey)
@@ -52,18 +58,31 @@ final class ToastCenter: ObservableObject {
     }
 
     func show(_ kind: ToastKind, _ message: String) {
+        // On annule systématiquement tout minuteur en attente avant d'en reprogrammer un :
+        // il ne peut jamais y avoir plus d'une tâche de disparition active à la fois.
+        dismissTask?.cancel()
+        dismissTask = nil
         guard isEnabled else { return }
         let item = ToastItem(kind: kind, message: message, duration: configuredDuration)
         withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
             current = item
         }
         let id = item.id
-        Task {
+        dismissTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(item.duration * 1_000_000_000))
+            guard let self, !Task.isCancelled else { return }
             if self.current?.id == id {
                 withAnimation(.easeInOut(duration: 0.25)) { self.current = nil }
             }
+            self.dismissTask = nil
         }
+    }
+
+    /// Fait disparaître le toast affiché immédiatement (ex. bouton "fermer" explicite).
+    func dismiss() {
+        dismissTask?.cancel()
+        dismissTask = nil
+        withAnimation(.easeInOut(duration: 0.25)) { current = nil }
     }
 }
 

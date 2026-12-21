@@ -6,6 +6,10 @@ struct AuthView: View {
     @State private var username = ""
     @State private var password = ""
     @State private var busy = false
+    @State private var showGuestConfirm = false
+    // Une fois confirmé, on ne redemande plus tant qu'aucun compte n'a été créé :
+    // l'app continue alors automatiquement en invité à chaque fois que c'est demandé.
+    @AppStorage("guestContinueConfirmed") private var guestConfirmed = false
 
     var body: some View {
         ZStack {
@@ -60,7 +64,11 @@ struct AuthView: View {
                 .disabled(busy || username.isEmpty || password.isEmpty)
 
                 Button {
-                    Task { await app.continueAsGuest() }
+                    if guestConfirmed {
+                        Task { await app.continueAsGuest() }
+                    } else {
+                        showGuestConfirm = true
+                    }
                 } label: {
                     Text("Continuer en invité")
                         .font(Term.mono(14))
@@ -73,6 +81,15 @@ struct AuthView: View {
                     .foregroundColor(Term.muted)
             }
             .padding(24)
+        }
+        .alert("Continuer sans compte ?", isPresented: $showGuestConfirm) {
+            Button("Annuler", role: .cancel) {}
+            Button("Continuer en invité") {
+                guestConfirmed = true
+                Task { await app.continueAsGuest() }
+            }
+        } message: {
+            Text("Sans compte, tu risques de perdre tes conversations si tu changes d'appareil ou si tu te déconnectes. Tu pourras créer un compte plus tard dans les réglages. Une fois confirmé, l'app ne reposera plus cette question.")
         }
     }
 
