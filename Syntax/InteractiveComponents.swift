@@ -62,7 +62,7 @@ struct SyntaxInteractiveBlock: View {
                     Image(systemName: "exclamationmark.triangle").foregroundColor(Term.accent)
                     Text("Ce composant interactif est invalide ou incomplet.").font(.system(size: 13)).foregroundColor(Term.muted)
                 }
-                .padding(14).background(Term.panel, in: RoundedRectangle(cornerRadius: 14))
+                .padding(14).background(Term.panel, in: RoundedRectangle(cornerRadius: 10))
             }
         }
         .onAppear(perform: decode)
@@ -123,8 +123,8 @@ struct SyntaxInteractiveBlock: View {
                         ))
                         .keyboardType(field.type == "number" ? .decimalPad : .default)
                         .font(.system(size: 14)).padding(12)
-                        .background(Term.background, in: RoundedRectangle(cornerRadius: 12))
-                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Term.border, lineWidth: 1))
+                        .background(Term.background, in: RoundedRectangle(cornerRadius: 10))
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Term.border, lineWidth: 1))
                     }
                 }
             }
@@ -136,7 +136,7 @@ struct SyntaxInteractiveBlock: View {
                 }
                 .font(.system(size: 14, weight: .semibold)).foregroundColor(.white)
                 .frame(maxWidth: .infinity).padding(.vertical, 14)
-                .background(accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .background(accent, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
             .buttonStyle(.plain).disabled(submitted || !canSubmit(fields))
             if showCopied { Text("Réponses copiées. Tu peux les coller dans la conversation.").font(.system(size: 11)).foregroundColor(Term.ok) }
@@ -152,8 +152,8 @@ struct SyntaxInteractiveBlock: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 11).padding(.vertical, 10)
-            .background(selected ? accent.opacity(0.10) : Term.background, in: RoundedRectangle(cornerRadius: 11))
-            .overlay(RoundedRectangle(cornerRadius: 11).stroke(selected ? accent.opacity(0.55) : Term.border.opacity(0.7), lineWidth: 1))
+            .background(selected ? accent.opacity(0.10) : Term.background, in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(selected ? accent.opacity(0.55) : Term.border.opacity(0.7), lineWidth: 1))
         }.buttonStyle(.plain)
     }
 
@@ -204,7 +204,7 @@ struct SyntaxInteractiveBlock: View {
                     }.padding(9).frame(maxWidth: .infinity, alignment: .leading).background(Term.background, in: RoundedRectangle(cornerRadius: 10))
                 }
             }
-        }.padding(12).background(accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+        }.padding(12).background(accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
     }
 
     @ViewBuilder private func actions(_ value: SyntaxComponent) -> some View {
@@ -213,8 +213,8 @@ struct SyntaxInteractiveBlock: View {
                 Button { selectedAction = action.id; UIPasteboard.general.string = action.label; NotificationCenter.default.post(name: .syntaxInteractiveSubmit, object: "Mon choix : \(action.label)"); showCopied = true; Haptics.play(.success) } label: {
                     HStack { Text(action.label).font(.system(size: 14, weight: .semibold)); Spacer(); Image(systemName: selectedAction == action.id ? "checkmark.circle.fill" : "arrow.up.right.circle") }
                         .foregroundColor(selectedAction == action.id ? accent : Term.text).padding(13)
-                        .background(selectedAction == action.id ? accent.opacity(0.10) : Term.background, in: RoundedRectangle(cornerRadius: 12))
-                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Term.border, lineWidth: 1))
+                        .background(selectedAction == action.id ? accent.opacity(0.10) : Term.background, in: RoundedRectangle(cornerRadius: 10))
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Term.border, lineWidth: 1))
                 }.buttonStyle(.plain)
             }
             if showCopied { Text("Choix copié : colle-le dans la conversation pour continuer.").font(.system(size: 11)).foregroundColor(Term.ok) }
@@ -231,7 +231,7 @@ struct SyntaxInteractiveBlock: View {
                     HStack(spacing: 0) { ForEach(Array(row.enumerated()), id: \.offset) { _, item in cell(item, header: false).frame(minWidth: 105, alignment: .leading) } }
                         .background(index.isMultiple(of: 2) ? Term.background : Color.clear)
                 }
-            }.clipShape(RoundedRectangle(cornerRadius: 12))
+            }.clipShape(RoundedRectangle(cornerRadius: 10))
         }
     }
 
@@ -267,7 +267,7 @@ struct SyntaxInteractiveBlock: View {
         if let raw = value.imageURL, let url = URL(string: raw), url.scheme == "https" {
             AsyncImage(url: url) { phase in
                 switch phase {
-                case .success(let image): image.resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 14))
+                case .success(let image): image.resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 10))
                 case .failure: Label("Image indisponible", systemImage: "photo").foregroundColor(Term.muted)
                 default: ProgressView().tint(accent).frame(maxWidth: .infinity).padding()
                 }

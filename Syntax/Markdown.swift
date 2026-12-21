@@ -706,8 +706,8 @@ struct MarkdownView: View {
             }
             .padding(8)
         }
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Term.panel.opacity(0.72)))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Term.border.opacity(0.72), lineWidth: 1))
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Term.panel.opacity(0.72)))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Term.border.opacity(0.72), lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 }

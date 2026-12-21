@@ -51,8 +51,8 @@ struct InstructionsView: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
                 .background(Term.panel)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Term.border, lineWidth: 1))
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Term.border, lineWidth: 1))
 
                 if let error {
                     HStack(alignment: .top, spacing: 8) {
@@ -121,8 +121,8 @@ struct InstructionsView: View {
                 }
             }
             .background(Term.panel)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(focus == field ? Term.accent.opacity(0.6) : Term.border, lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(focus == field ? Term.accent.opacity(0.6) : Term.border, lineWidth: 1))
         }
     }
 

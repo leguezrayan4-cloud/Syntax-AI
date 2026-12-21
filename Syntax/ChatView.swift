@@ -545,7 +545,7 @@ struct MainView: View {
                     .resizable()
                     .scaledToFit()
                     .frame(width: 66, height: 66)
-                    .clipShape(RoundedRectangle(cornerRadius: 19, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .accessibilityHidden(true)
                 Text("Comment je peux t'aider ?")
                     .font(.system(size: 23, weight: .semibold, design: .rounded))
@@ -581,8 +581,8 @@ struct MainView: View {
                         }
                         .padding(13)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(RoundedRectangle(cornerRadius: 17, style: .continuous).fill(Term.panelElevated))
-                        .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).stroke(Term.border.opacity(0.8), lineWidth: 1))
+                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Term.panelElevated))
+                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Term.border.opacity(0.8), lineWidth: 1))
                     }
                     .buttonStyle(.plain)
                     .buttonStyle(SyntaxStarterButtonStyle())
@@ -832,8 +832,8 @@ struct MainView: View {
                 }
             }
             .frame(width: 64, height: 64)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Term.accent.opacity(0.4), lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Term.accent.opacity(0.4), lineWidth: 1))
         }
         .buttonStyle(.plain)
         .padding(.top, 6)
@@ -871,7 +871,7 @@ struct MainView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Term.panelElevated))
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Term.panelElevated))
     }
 
     private var tierPicker: some View {
@@ -1169,9 +1169,9 @@ struct MessageView: View {
                     .padding(.horizontal, 13)
                     .padding(.vertical, 10)
                     .background(Term.panelElevated)
-                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
                             .stroke(message.queued ? Term.accent.opacity(0.75) : Term.border.opacity(0.55),
                                     style: StrokeStyle(lineWidth: 1, dash: message.queued ? [4, 3] : []))
                     )
@@ -1451,9 +1451,9 @@ struct TerminalActivityLine: View {
             .padding(.vertical, 10)
             .padding(.horizontal, 11)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Term.panel.opacity(0.78)))
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Term.panel.opacity(0.78)))
             .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .stroke(Term.border.opacity(0.6), lineWidth: 1)
             )
         } else {
@@ -1477,9 +1477,9 @@ struct TerminalActivityLine: View {
             .padding(.vertical, 9)
             .padding(.horizontal, 11)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Term.panel.opacity(0.78)))
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Term.panel.opacity(0.78)))
             .overlay(
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .stroke(Term.border.opacity(0.6), lineWidth: 1)
             )
         }

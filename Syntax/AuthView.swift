@@ -16,7 +16,7 @@ struct AuthView: View {
                         .resizable()
                         .scaledToFit()
                         .frame(width: 64, height: 64)
-                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     Text("Bienvenue sur Syntax")
                         .font(.system(size: 26, weight: .bold, design: .rounded))
                         .foregroundColor(Term.text)
@@ -55,7 +55,7 @@ struct AuthView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 12)
                         .background(Term.accent)
-                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
                 .disabled(busy || username.isEmpty || password.isEmpty)
 
@@ -94,8 +94,8 @@ struct AuthView: View {
             .foregroundColor(Term.text)
             .padding(12)
             .background(Term.panel)
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Term.border, lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Term.border, lineWidth: 1))
         }
     }
 }

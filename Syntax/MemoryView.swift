@@ -26,7 +26,7 @@ struct MemoryView: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
                     .background(Term.accentSoft)
-                    .clipShape(Capsule())
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
                 Text("Syntax note de lui-même ce qui est utile à retenir de toi, le corrige quand ça change et l'oublie si tu le lui demandes. Tu peux aussi ajouter ou supprimer des notes ici.")
                     .font(.system(size: 13, weight: .regular, design: .rounded))
@@ -40,8 +40,8 @@ struct MemoryView: View {
                         .padding(.horizontal, 12)
                         .padding(.vertical, 10)
                         .background(Term.panel)
-                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Term.border, lineWidth: 1))
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Term.border, lineWidth: 1))
                     Button {
                         Haptics.play(.navigation)
                         Task { await add() }
@@ -50,7 +50,7 @@ struct MemoryView: View {
                             .font(.system(size: 15, weight: .bold))
                             .foregroundColor(Term.onAccent)
                             .frame(width: 40, height: 40)
-                            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Term.accent))
+                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Term.accent))
                     }
                     .disabled(newText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     .opacity(newText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.45 : 1)
@@ -104,15 +104,15 @@ struct MemoryView: View {
                                             .font(.system(size: 12, weight: .semibold))
                                             .foregroundColor(Term.danger)
                                             .frame(width: 28, height: 28)
-                                            .background(Circle().fill(Term.danger.opacity(0.1)))
+                                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Term.danger.opacity(0.1)))
                                     }
                                     .buttonStyle(.plain)
                                     .accessibilityLabel("Supprimer la note")
                                 }
                                 .padding(12)
                                 .background(Term.panel)
-                                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Term.border, lineWidth: 1))
+                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Term.border, lineWidth: 1))
                             }
                         }
                         .padding(.bottom, 12)

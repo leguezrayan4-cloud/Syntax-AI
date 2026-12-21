@@ -85,7 +85,7 @@ struct ToastOverlay: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
                 .background(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .fill(Color.black.opacity(0.86))
                 )
                 .overlay(alignment: .bottom) {

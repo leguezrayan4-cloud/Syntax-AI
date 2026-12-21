@@ -81,8 +81,8 @@ struct ChatSearchPanel: View {
             }
             .padding(16)
             .background(Term.panel)
-            .clipShape(RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Term.accent.opacity(0.5), lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Term.accent.opacity(0.5), lineWidth: 1))
             .padding(.horizontal, 20)
         }
         .onAppear { focused = true }

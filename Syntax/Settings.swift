@@ -251,7 +251,7 @@ struct SettingsView: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
                 .background(Term.accentSoft)
-                .clipShape(Capsule())
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
@@ -612,8 +612,8 @@ struct SettingsView: View {
             Text(title).font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundColor(Term.muted)
             VStack(spacing: 0) { content() }
                 .background(Term.panel)
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Term.border.opacity(0.8), lineWidth: 1))
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Term.border.opacity(0.8), lineWidth: 1))
         }
     }
 
