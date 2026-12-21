@@ -685,12 +685,12 @@ struct MainView: View {
             Button { speech.togglePause() } label: {
                 Image(systemName: speech.paused ? "play.fill" : "pause.fill")
                     .foregroundColor(Term.accent)
-                    .frame(width: 28, height: 28)
+                    .squareChip(28)
             }
             Button { speech.stop() } label: {
                 Image(systemName: "stop.fill")
                     .foregroundColor(Term.text)
-                    .frame(width: 28, height: 28)
+                    .squareChip(28)
             }
         }
         .padding(.horizontal, 16)
@@ -725,7 +725,7 @@ struct MainView: View {
                 Image(systemName: "xmark")
                     .font(.system(size: 10, weight: .bold))
                     .foregroundColor(Term.muted)
-                    .frame(width: 22, height: 22)
+                    .squareChip(26)
             }
             .accessibilityLabel("Masquer l'erreur")
         }

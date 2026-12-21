@@ -110,11 +110,11 @@ struct ActionChipButtonStyle: ButtonStyle {
             .padding(.horizontal, 11)
             .padding(.vertical, 7)
             .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(active ? Term.accentSoft : Term.panel.opacity(0.85))
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(active ? Term.accentSoft : Term.panelElevated)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .stroke(active ? Term.accent.opacity(0.35) : Term.border.opacity(0.8), lineWidth: 1)
             )
             .opacity(configuration.isPressed ? 0.65 : 1)
@@ -124,18 +124,19 @@ struct ActionChipButtonStyle: ButtonStyle {
 /// Pastille des boutons icône de l'en-tête : fond et contour de l'accent, toujours lisibles
 /// (jamais grisés, même pendant une génération).
 extension View {
+    /// Bouton icône carré (36 pt), même style que les boutons de la barre de saisie.
     func headerIconChip() -> some View {
         self
-            .frame(width: 40, height: 40)
+            .frame(width: 36, height: 36)
             .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(Term.accentSoft)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Term.panelElevated)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(Term.accent.opacity(0.35), lineWidth: 1)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .stroke(Term.border, lineWidth: 1)
             )
-            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 }
 
@@ -151,7 +152,7 @@ struct AccentButtonStyle: ButtonStyle {
             .padding(.vertical, 13)
             .frame(maxWidth: .infinity)
             .background(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(enabled ? Term.accent : Term.muted.opacity(0.35))
             )
             .opacity(configuration.isPressed ? 0.82 : 1)
@@ -194,5 +195,16 @@ enum AccentChoice: String, CaseIterable, Identifiable {
 
     static var current: AccentChoice {
         AccentChoice(rawValue: UserDefaults.standard.string(forKey: AppSettings.accentKey) ?? "") ?? .red
+    }
+}
+
+extension View {
+    /// Bouton icône carré : même style que la barre de saisie (fond, contour, coins de 10).
+    func squareChip(_ size: CGFloat = 36) -> some View {
+        self
+            .frame(width: size, height: size)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Term.panelElevated))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Term.border, lineWidth: 1))
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 }
