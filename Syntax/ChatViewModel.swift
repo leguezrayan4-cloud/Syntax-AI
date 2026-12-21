@@ -259,6 +259,8 @@ final class ChatViewModel: ObservableObject {
     @Published var mediaLoading = 0
     @Published var conversations: [ServerConversation] = []
     @Published var projects: [ServerProject] = []
+    /// Suggestions de démarrage (liées à l'actualité, fournies par le serveur ; sinon liste fixe).
+    @Published var starters: [String] = Starters.all
     /// Palier choisi dans la barre de saisie (Free/Trust/Pro) : envoyé avec chaque message,
     /// indépendamment du compte. Persiste d'une conversation (et d'un lancement) à l'autre.
     @Published var replyTier: ReplyTier = .pro {
@@ -422,6 +424,13 @@ final class ChatViewModel: ObservableObject {
     func refreshAll(silent: Bool = true) async {
         await loadList(silent: silent)
         await loadProjects(silent: silent)
+        await loadStarters()
+    }
+
+    func loadStarters() async {
+        if let r = try? await API.send(StartersReply.self, "GET", "api/starters"), !r.starters.isEmpty {
+            if starters != r.starters { starters = r.starters }
+        }
     }
 
     func loadList(silent: Bool = false) async {

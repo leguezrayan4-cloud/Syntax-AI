@@ -96,6 +96,7 @@ struct ServerMember: Decodable, Identifiable, Equatable {
 struct MembersReply: Decodable { let members: [ServerMember] }
 
 struct ProjectsReply: Decodable { let projects: [ServerProject] }
+struct StartersReply: Decodable { let starters: [String] }
 struct ProjectReply: Decodable { let project: ServerProject; let projects: [ServerProject]? }
 
 struct MemoryNote: Decodable, Identifiable {

@@ -557,29 +557,29 @@ struct MainView: View {
             }
             .padding(.bottom, 4)
 
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                ForEach(Array(Starters.all.enumerated()), id: \.offset) { index, starter in
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                ForEach(Array(vm.starters.prefix(6).enumerated()), id: \.offset) { index, starter in
                     Button {
                         Haptics.play(.navigation)
                         vm.input = starter
                         vm.send()
                         scrollRequest += 1
                     } label: {
-                        VStack(alignment: .leading, spacing: 11) {
+                        VStack(alignment: .leading, spacing: 7) {
                             Image(systemName: starterSymbol(index))
-                                .font(.system(size: 16, weight: .semibold))
+                                .font(.system(size: 13, weight: .semibold))
                                 .foregroundColor(Term.accent)
-                                .frame(width: 32, height: 32)
-                                .background(Circle().fill(Term.accentSoft))
+                                .frame(width: 26, height: 26)
+                                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Term.accentSoft))
                             Text(starter)
                                 .font(Term.mono(11))
                                 .foregroundColor(Term.text)
                                 .multilineTextAlignment(.leading)
-                                .lineLimit(3)
-                                .frame(maxWidth: .infinity, minHeight: 42, alignment: .topLeading)
-                            HStack { Spacer(); Image(systemName: "arrow.up.right").font(.system(size: 10, weight: .semibold)).foregroundColor(Term.muted) }
+                                .lineLimit(2)
+                                .frame(maxWidth: .infinity, minHeight: 30, alignment: .topLeading)
+                            HStack { Spacer(); Image(systemName: "arrow.up.right").font(.system(size: 9, weight: .semibold)).foregroundColor(Term.muted) }
                         }
-                        .padding(13)
+                        .padding(10)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Term.panelElevated))
                         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Term.border.opacity(0.8), lineWidth: 1))
