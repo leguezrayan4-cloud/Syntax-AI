@@ -2,6 +2,8 @@ import Foundation
 
 struct APIError: LocalizedError {
     let message: String
+    /// Code HTTP renvoyé par le serveur (0 si pas de réponse HTTP).
+    var status: Int = 0
     var errorDescription: String? { message }
 }
 
@@ -147,7 +149,7 @@ enum API {
         let (data, resp) = try await URLSession.shared.data(for: req)
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(code) else {
-            throw APIError(message: errorMessage(data, code))
+            throw APIError(message: errorMessage(data, code), status: code)
         }
         return try JSONDecoder().decode(T.self, from: data)
     }

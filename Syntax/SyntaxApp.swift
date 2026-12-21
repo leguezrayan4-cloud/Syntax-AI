@@ -38,6 +38,9 @@ final class AppModel: ObservableObject {
     /// quand la connexion est instantanée (ex. pas de compte enregistré).
     private static let minimumLoadingSeconds: Double = 1.2
 
+    /// Dernier type de compte connu (user / guest), pour ouvrir l'app hors ligne.
+    private static let lastKindKey = "lastAccountKind"
+
     func bootstrap() async {
         let start = Date()
         if Session.token == nil {
@@ -57,13 +60,24 @@ final class AppModel: ObservableObject {
         do {
             let info = try await API.send(MeInfo.self, "GET", "api/me")
             me = info
+            UserDefaults.standard.set(info.kind, forKey: Self.lastKindKey)
             // Au démarrage, la phase finale est posée par bootstrap() après la durée minimale.
             if animated { phase = info.kind == "user" ? .user : .guest }
-        } catch {
+        } catch let err as APIError where err.status == 401 || err.status == 403 {
+            // Le serveur refuse vraiment la session : il faut se reconnecter.
             Session.token = nil
             me = nil
             phase = .signedOut
             authError = "Session expirée, reconnecte-toi."
+        } catch {
+            // Serveur injoignable (hors ligne, serveur en veille) : on garde la session et on ouvre
+            // l'app avec le cache local, au lieu de déconnecter l'utilisateur.
+            if let kind = UserDefaults.standard.string(forKey: Self.lastKindKey) {
+                phase = kind == "user" ? .user : .guest
+            } else {
+                phase = .signedOut
+                authError = "Pas de connexion au serveur. Réessaie quand il sera disponible."
+            }
         }
     }
 
@@ -87,6 +101,7 @@ final class AppModel: ObservableObject {
 
     func logout() async {
         LocalCache.clear()
+        UserDefaults.standard.removeObject(forKey: Self.lastKindKey)
         _ = try? await API.send(OKReply.self, "POST", "api/auth/logout")
         Session.token = nil
         me = nil
