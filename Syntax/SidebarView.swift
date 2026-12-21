@@ -133,8 +133,8 @@ struct SidebarView: View {
                 .foregroundColor(Term.accent)
                 .padding(.horizontal, 9)
                 .padding(.vertical, 6)
-                .background(Capsule().fill(Term.accentSoft))
-                .overlay(Capsule().stroke(Term.accent.opacity(0.45), lineWidth: 1))
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Term.accentSoft))
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Term.accent.opacity(0.45), lineWidth: 1))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Nouvelle conversation")
@@ -146,8 +146,7 @@ struct SidebarView: View {
                 Image(systemName: "xmark")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(Term.muted)
-                    .frame(width: 28, height: 28)
-                    .background(Circle().fill(Term.panelElevated))
+                    .squareChip(28)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Fermer le panneau")
@@ -704,9 +703,7 @@ struct SidebarView: View {
                 Text("⚙").font(Term.mono(16)).foregroundColor(Term.text)
                     .font(.system(size: 14, weight: .medium))
                     .foregroundColor(Term.text)
-                    .frame(width: 36, height: 36)
-                    .background(Circle().fill(Term.panel))
-                    .overlay(Circle().stroke(Term.border, lineWidth: 1))
+                    .squareChip(36)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Réglages")
