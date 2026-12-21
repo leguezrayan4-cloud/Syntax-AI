@@ -266,8 +266,17 @@ struct TrashView: View {
     }
 
     private func load() async {
-        conversations = (try? await API.send(ConversationList.self, "GET", "api/trash"))?.conversations ?? []
-        projects = (try? await API.send(ProjectsReply.self, "GET", "api/trash/projects"))?.projects ?? []
+        // Erreur affichée au lieu d'une liste vide silencieuse (session expirée, serveur éteint...).
+        do {
+            conversations = try await API.send(ConversationList.self, "GET", "api/trash").conversations
+        } catch {
+            self.error = error.localizedDescription
+        }
+        do {
+            projects = try await API.send(ProjectsReply.self, "GET", "api/trash/projects").projects
+        } catch {
+            self.error = error.localizedDescription
+        }
     }
 
     private func restoreConversation(_ c: ServerConversation) async {

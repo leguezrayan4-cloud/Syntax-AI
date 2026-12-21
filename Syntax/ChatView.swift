@@ -888,19 +888,13 @@ struct MainView: View {
                 }
             }
         } label: {
-            HStack(spacing: 4) {
-                Image(systemName: vm.replyTier.icon)
-                    .font(.system(size: 10, weight: .semibold))
-                Text(vm.replyTier.shortLabel)
-                    .font(Term.mono(11).weight(.semibold))
-                    .lineLimit(1)
-            }
-            .foregroundColor(Term.accent)
-            .padding(.horizontal, 8)
-            .frame(height: 38)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Term.panelElevated))
+            Image(systemName: vm.replyTier.icon)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(Term.accent)
+                .frame(width: 36, height: 36)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Term.panelElevated))
             .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .stroke(Term.accent.opacity(0.35), lineWidth: 1)
             )
         }
@@ -929,9 +923,9 @@ struct MainView: View {
                     Image(systemName: "plus")
                         .font(.system(size: 15 * scale, weight: .semibold))
                         .foregroundStyle(Term.text)
-                        .frame(width: 38 * scale, height: 38 * scale)
-                        .background(Circle().fill(Term.panelElevated))
-                        .overlay(Circle().stroke(Term.border, lineWidth: 1))
+                        .frame(width: 36 * scale, height: 36 * scale)
+                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Term.panelElevated))
+                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Term.border, lineWidth: 1))
                 }
                 .accessibilityLabel("Ajouter une pièce jointe")
             }
@@ -957,10 +951,10 @@ struct MainView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            .frame(minHeight: 46 * scale, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Term.background))
+            .frame(minHeight: 36 * scale, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Term.background))
             .overlay(
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .stroke(dictation.isRecording ? Term.accent.opacity(0.65) : Term.border, lineWidth: 1)
             )
 
@@ -972,9 +966,9 @@ struct MainView: View {
                 Image(systemName: dictation.isRecording ? "stop.fill" : "mic.fill")
                     .font(.system(size: 14 * scale, weight: .semibold))
                     .foregroundStyle(dictation.isRecording ? Color.white : Term.text)
-                    .frame(width: 38 * scale, height: 38 * scale)
-                    .background(Circle().fill(dictation.isRecording ? Color.red : Term.panelElevated))
-                    .overlay(Circle().stroke(dictation.isRecording ? Color.clear : Term.border, lineWidth: 1))
+                    .frame(width: 36 * scale, height: 36 * scale)
+                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(dictation.isRecording ? Color.red : Term.panelElevated))
+                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(dictation.isRecording ? Color.clear : Term.border, lineWidth: 1))
             }
             .buttonStyle(.plain)
             .accessibilityLabel(dictation.isRecording ? "Arrêter la dictée" : "Dicter le message")
@@ -986,26 +980,26 @@ struct MainView: View {
             if vm.isWriting && editingMessageID == nil {
                 Button { vm.stopGeneration() } label: {
                     ZStack {
-                        Circle().fill(Term.danger.opacity(0.14))
+                        RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Term.danger.opacity(0.14))
                         Image(systemName: "stop.fill")
                             .font(.system(size: 12 * scale, weight: .bold))
                             .foregroundColor(Term.danger)
                     }
-                    .frame(width: 38 * scale, height: 38 * scale)
-                    .overlay(Circle().stroke(Term.danger.opacity(0.55), lineWidth: 1))
+                    .frame(width: 36 * scale, height: 36 * scale)
+                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Term.danger.opacity(0.55), lineWidth: 1))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Arrêter la génération")
             } else {
                 Button(action: sendCurrent) {
                     ZStack {
-                        Circle().fill(canSend ? Term.accent : Term.panelElevated)
+                        RoundedRectangle(cornerRadius: 10, style: .continuous).fill(canSend ? Term.accent : Term.panelElevated)
                         Image(systemName: "arrow.up")
                             .font(.system(size: 15 * scale, weight: .bold))
                             .foregroundColor(canSend ? Term.onAccent : Term.muted)
                     }
-                    .frame(width: 38 * scale, height: 38 * scale)
-                    .overlay(Circle().stroke(canSend ? Color.clear : Term.border, lineWidth: 1))
+                    .frame(width: 36 * scale, height: 36 * scale)
+                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(canSend ? Color.clear : Term.border, lineWidth: 1))
                 }
                 .disabled(!canSend)
                 .accessibilityLabel("Envoyer")
