@@ -18,7 +18,7 @@ struct AuthReply: Decodable { let token: String; let user: AuthUser }
 struct OKReply: Decodable { let ok: Bool }
 struct ActiveJobReply: Decodable { let jobId: String? }
 
-struct ServerConversation: Decodable, Identifiable, Equatable {
+struct ServerConversation: Codable, Identifiable, Equatable {
     let id: String
     var title: String
     var pinned: Bool
@@ -45,7 +45,7 @@ struct ServerConversation: Decodable, Identifiable, Equatable {
 }
 
 struct ConversationList: Decodable { let conversations: [ServerConversation] }
-struct ServerMessage: Decodable { let role: String; let content: String; let reasoning: String?; let images: [String]? }
+struct ServerMessage: Codable { let role: String; let content: String; let reasoning: String?; let images: [String]? }
 struct ImageUploadReply: Decodable { let id: String }
 
 struct ServerConversationDetail: Decodable {

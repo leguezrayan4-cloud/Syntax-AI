@@ -86,6 +86,7 @@ final class AppModel: ObservableObject {
     }
 
     func logout() async {
+        LocalCache.clear()
         _ = try? await API.send(OKReply.self, "POST", "api/auth/logout")
         Session.token = nil
         me = nil

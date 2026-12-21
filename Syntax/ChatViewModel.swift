@@ -289,6 +289,8 @@ final class ChatViewModel: ObservableObject {
            let saved = ReplyTier(rawValue: raw) {
             replyTier = saved
         }
+        // Cache local : la liste s'affiche tout de suite, avant la réponse du serveur.
+        conversations = LocalCache.conversations()
     }
 
     // MARK: - Progression vers l'interface (session courante)
@@ -426,6 +428,7 @@ final class ChatViewModel: ObservableObject {
         do {
             let r = try await API.send(ConversationList.self, "GET", "api/conversations")
             if conversations != r.conversations { conversations = r.conversations }
+            LocalCache.saveConversations(conversations)
             // Synchronise titre / projet des sessions connues sans écraser une génération en cours.
             for session in sessions.values {
                 guard let id = session.serverID,
@@ -481,12 +484,30 @@ final class ChatViewModel: ObservableObject {
             }
             return
         }
+        // Cache local : si ce chat a déjà été lu, on l'affiche tout de suite, puis le serveur le met à jour.
+        var cachedShown = false
+        if let cached = LocalCache.chat(c.id) {
+            let cachedSession = ChatSession(key: c.id, serverID: c.id)
+            cachedSession.title = cached.title ?? c.title
+            cachedSession.projectID = cached.projectId ?? c.projectId
+            cachedSession.messages = Self.loadedMessages(cached.messages)
+            cachedSession.loaded = true
+            registerSession(cachedSession)
+            setCurrentSession(cachedSession)
+            cachedShown = true
+        }
         do {
             let d = try await API.send(ServerConversationDetail.self, "GET", "api/conversations/\(c.id)")
             // Un autre chat a été ouvert (ou un brouillon créé) pendant l'attente réseau.
             guard navigationToken == token else { return }
             // Une session a pu être créée pendant l'attente réseau (ack d'un envoi).
             if let existing = sessions[c.id] {
+                if cachedShown, !existing.isWriting, !existing.draining {
+                    existing.title = d.title ?? c.title
+                    existing.projectID = d.projectId ?? c.projectId
+                    existing.messages = Self.loadedMessages(d.messages)
+                }
+                LocalCache.saveChat(id: c.id, title: d.title ?? c.title, projectId: d.projectId ?? c.projectId, locked: d.locked, messages: d.messages)
                 setCurrentSession(existing)
                 await resumeIfRunning(for: existing)
                 return
@@ -494,30 +515,39 @@ final class ChatViewModel: ObservableObject {
             let session = ChatSession(key: c.id, serverID: c.id)
             session.title = d.title ?? c.title
             session.projectID = d.projectId ?? c.projectId
-            session.messages = d.messages.map { m in
-                if m.role == "assistant" {
-                    let split = ThinkingText.split(m.content)
-                    let stored = m.reasoning ?? ""
-                    let reasoning = [stored, split.reasoning]
-                        .filter { !$0.isEmpty }
-                        .joined(separator: "\n\n")
-                    var loaded = Message(role: m.role, text: split.answer, reasoning: reasoning)
-                    if !reasoning.isEmpty {
-                        loaded.activities = [Self.archivedReasoningActivity(reasoning)]
-                    }
-                    return loaded
-                }
-                var loadedUser = Message(role: m.role, text: m.content)
-                loadedUser.imageIDs = m.images ?? []
-                return loadedUser
-            }
+            session.messages = Self.loadedMessages(d.messages)
             session.loaded = true
+            LocalCache.saveChat(id: c.id, title: session.title, projectId: session.projectID, locked: d.locked, messages: d.messages)
             registerSession(session)
             setCurrentSession(session)
             await resumeIfRunning(for: session)
         } catch {
-            currentSession.errorText = error.localizedDescription
-            Haptics.play(.error)
+            // Hors ligne : la version du cache reste affichée, sans erreur bloquante.
+            if !cachedShown {
+                currentSession.errorText = error.localizedDescription
+                Haptics.play(.error)
+            }
+        }
+    }
+
+    /// Convertit les messages du serveur (ou du cache local) en messages affichés.
+    static func loadedMessages(_ items: [ServerMessage]) -> [Message] {
+        items.map { m in
+            if m.role == "assistant" {
+                let split = ThinkingText.split(m.content)
+                let stored = m.reasoning ?? ""
+                let reasoning = [stored, split.reasoning]
+                    .filter { !$0.isEmpty }
+                    .joined(separator: "\n\n")
+                var loaded = Message(role: m.role, text: split.answer, reasoning: reasoning)
+                if !reasoning.isEmpty {
+                    loaded.activities = [Self.archivedReasoningActivity(reasoning)]
+                }
+                return loaded
+            }
+            var loadedUser = Message(role: m.role, text: m.content)
+            loadedUser.imageIDs = m.images ?? []
+            return loadedUser
         }
     }
 
