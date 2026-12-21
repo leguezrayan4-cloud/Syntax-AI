@@ -145,13 +145,17 @@ struct MainView: View {
         .task {
             await vm.refreshAll(silent: false)
             await vm.restoreLastChatIfNeeded()
-            // Actualisation silencieuse en arrière-plan + envoi automatique des files d'attente.
+            // Le retour réseau relance la file d'attente une seule fois, pas en boucle aveugle.
+            NetworkMonitor.shared.onReconnect = { [weak vm] in
+                vm?.resumePendingQueues()
+            }
+            // Actualisation silencieuse en arrière-plan uniquement (plus de retente hors-ligne ici :
+            // c'est NetworkMonitor qui relance la file, sur un vrai changement de connectivité).
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 10_000_000_000)
                 if Task.isCancelled { break }
                 // On lit l'état réel de l'app (la valeur capturée de scenePhase peut être ancienne).
-                if UIApplication.shared.applicationState == .active {
-                    vm.resumePendingQueues()
+                if UIApplication.shared.applicationState == .active && NetworkMonitor.shared.isOnline {
                     await vm.refreshAll(silent: true)
                 }
             }
@@ -164,7 +168,7 @@ struct MainView: View {
                     editingMessageID = nil
                     vm.newChat()
                 }
-                vm.resumePendingQueues()
+                if NetworkMonitor.shared.isOnline { vm.resumePendingQueues() }
                 Task {
                     await vm.refreshAll(silent: true)
                     await vm.resumeIfRunning()
@@ -414,6 +418,7 @@ struct MainView: View {
         } label: {
             Label("Ajouter à un projet", systemImage: "folder.badge.plus")
         }
+        .disabled(!vm.canManageCurrent)
         Divider()
         Button(role: .destructive) {
             showDeleteConfirm = true
@@ -438,6 +443,7 @@ struct MainView: View {
                     LazyVStack(alignment: .leading, spacing: 18) {
                         if vm.messages.isEmpty {
                             emptyState
+                                .id("emptyState-\(vm.currentID ?? "draft")")
                         }
                         ForEach(vm.messages) { msg in
                             MessageView(
@@ -499,6 +505,15 @@ struct MainView: View {
                 .onChange(of: vm.streamingID) { _ in scrollToBottom(proxy) }
                 .onChange(of: vm.messages.count) { _ in scrollToBottom(proxy) }
                 .onChange(of: scrollRequest) { _ in scrollToBottom(proxy, force: true) }
+                .onChange(of: vm.currentID) { _ in
+                    // Nouvelle session (ex. après suppression) : on revient en haut
+                    // au lieu de garder la position de scroll de l'ancienne conversation.
+                    if vm.messages.isEmpty {
+                        withAnimation(nil) {
+                            proxy.scrollTo("emptyState-\(vm.currentID ?? "draft")", anchor: .top)
+                        }
+                    }
+                }
                 .onChange(of: vm.currentSessionToken) { _ in scrollToBottom(proxy, force: true) }
                 .onChange(of: searchTarget) { id in
                     if let id { withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo(id, anchor: .center) } }
@@ -575,7 +590,7 @@ struct MainView: View {
                                 .font(Term.mono(11))
                                 .foregroundColor(Term.text)
                                 .multilineTextAlignment(.leading)
-                                .lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
                                 .frame(maxWidth: .infinity, minHeight: 30, alignment: .topLeading)
                             HStack { Spacer(); Image(systemName: "arrow.up.right").font(.system(size: 9, weight: .semibold)).foregroundColor(Term.muted) }
                         }
