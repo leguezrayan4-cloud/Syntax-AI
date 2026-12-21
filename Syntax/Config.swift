@@ -2,6 +2,6 @@ import Foundation
 
 enum Config {
     // Adresse publique du serveur (ngrok) et clé : doivent correspondre au .env du serveur.
-    static let serverURL = URL(string: "syntax-server-render.onrender.com")!
+    static let serverURL = URL(string: "https://TON-SERVICE.onrender.com")!
     static let apiKey = "04a17f346897dd6bf597acc6d6aa2d1feb7ab679ea81b5caf55d004a6fbe3759"
 }
