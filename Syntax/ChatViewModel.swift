@@ -909,10 +909,14 @@ final class ChatViewModel: ObservableObject {
         session.isWriting = true
         session.drainTask = Task { @MainActor [weak self, weak session] in
             guard let self, let session else { return }
-            await self.drainLoop(session, force: false)
+            let stoppedOffline = await self.drainLoop(session, force: false)
             session.drainTask = nil
-            // Un message a pu arriver juste après la fin de la boucle.
-            if !session.queue.isEmpty && !session.stopRequested && !session.draining {
+            // Un message a pu arriver juste après la fin de la boucle. On ne relance PAS
+            // automatiquement si on vient de s'arrêter faute de réseau : sinon on retente
+            // instantanément en boucle, sans délai, tant que l'appareil est hors ligne
+            // (c'est ce qui causait le clignotement « en attente d'envoi » à l'infini).
+            // Le retour réseau relance via NetworkMonitor.onReconnect → resumePendingQueues().
+            if !stoppedOffline && !session.queue.isEmpty && !session.stopRequested && !session.draining {
                 self.startDrain(session)
             }
         }
@@ -934,9 +938,12 @@ final class ChatViewModel: ObservableObject {
     }
 
     /// Envoie les messages en attente, dans l'ordre. S'arrête si l'appareil est hors ligne.
-    private func drainLoop(_ session: ChatSession, force: Bool) async {
+    /// Retourne `true` si l'envoi s'est arrêté faute de réseau (pour empêcher tout appelant
+    /// de relancer aussitôt la file en boucle serrée tant que la connexion n'est pas revenue).
+    @discardableResult
+    private func drainLoop(_ session: ChatSession, force: Bool) async -> Bool {
         if force { session.stopRequested = false }
-        guard !session.draining, force || !session.stopRequested else { return }
+        guard !session.draining, force || !session.stopRequested else { return false }
         session.draining = true
         var stoppedOffline = false
         while !session.queue.isEmpty && !session.stopRequested {
@@ -965,8 +972,9 @@ final class ChatViewModel: ObservableObject {
         // Un message a pu être mis en file pendant le rechargement de la liste.
         // En cas d'arrêt hors ligne ou d'arrêt demandé, on attend le prochain envoi / réveil.
         if !stoppedOffline && !session.stopRequested && !session.queue.isEmpty && !session.draining {
-            await drainLoop(session, force: true)
+            return await drainLoop(session, force: true)
         }
+        return stoppedOffline
     }
 
     /// Arrête la génération en cours de la conversation affichée. Le texte déjà reçu est conservé.
