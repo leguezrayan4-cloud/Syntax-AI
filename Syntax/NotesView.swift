@@ -162,7 +162,7 @@ struct NotesView: View {
                 .foregroundColor(Term.accent)
                 .padding(.horizontal, 12).padding(.vertical, 6)
                 .background(Term.accentSoft)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
         }
     }
@@ -176,8 +176,8 @@ struct NotesView: View {
         }
         .padding(.horizontal, 12).padding(.vertical, 10)
         .background(Term.panel)
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Term.border, lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Term.border, lineWidth: 1))
     }
 
     private var emptyState: some View {
@@ -216,8 +216,8 @@ struct NotesView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(12)
                         .background(Term.panel)
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Term.border, lineWidth: 1))
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Term.border, lineWidth: 1))
                     }
                     .buttonStyle(.plain)
                     .swipeActions {

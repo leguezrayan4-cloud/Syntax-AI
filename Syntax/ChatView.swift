@@ -596,6 +596,35 @@ struct MainView: View {
         proxy.scrollTo(id, anchor: .bottom)
     }
 
+    private var welcomeGreeting: String {
+        let hour = Calendar.current.component(.hour, from: Date())
+        let pool: [String]
+        if hour < 12 {
+            pool = [
+                "On travaille sur quoi ce matin ?",
+                "Prêt à bien commencer ?",
+                "Une idée pour lancer la journée ?",
+                "Comment puis-je t'aider ?",
+            ]
+        } else if hour < 18 {
+            pool = [
+                "On travaille sur quoi ?",
+                "Une idée en tête ?",
+                "Qu'est-ce qu'on explore ?",
+                "Comment puis-je t'aider ?",
+            ]
+        } else {
+            pool = [
+                "On avance sur quoi ce soir ?",
+                "Un dernier point ensemble ?",
+                "Une idée avant de finir la journée ?",
+                "Comment puis-je t'aider ?",
+            ]
+        }
+        let seed = abs((vm.currentID ?? "draft").hashValue &+ Calendar.current.component(.day, from: Date()))
+        return pool[seed % pool.count]
+    }
+
     private var emptyState: some View {
         VStack(spacing: 28) {
             VStack(spacing: 12) {
@@ -610,7 +639,7 @@ struct MainView: View {
                     )
                     .accessibilityHidden(true)
 
-                Text("On travaille sur quoi ?")
+                Text(welcomeGreeting)
                     .font(Term.display(28))
                     .foregroundStyle(Term.text)
                     .multilineTextAlignment(.center)
@@ -1330,6 +1359,11 @@ struct MessageView: View {
                 )
             }
 
+            if message.activities.contains(where: { $0.kind == .tool && $0.running && ($0.label.lowercased().contains("image") || $0.icon == "photo") }) {
+                ImageGenerationPlaceholder(label: "Création de l’image en cours…")
+                    .transition(.opacity.combined(with: .scale(scale: 0.98)))
+            }
+
             if message.cancelled {
                 HStack(spacing: 8) {
                     Image(systemName: "stop.circle.fill")
@@ -1493,57 +1527,46 @@ struct TerminalActivityLog: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             if isLive {
                 timelineList
             } else {
                 Button {
                     withAnimation(Motion.crisp) { expanded.toggle() }
                 } label: {
-                    HStack(spacing: 10) {
-                        HStack(spacing: -6) {
+                    HStack(spacing: 6) {
+                        HStack(spacing: -4) {
                             ForEach(badgeIcons, id: \.self) { symbol in
                                 Image(systemName: symbol)
-                                    .font(.system(size: 10, weight: .semibold))
-                                    .foregroundStyle(Term.accent)
-                                    .frame(width: 22, height: 22)
-                                    .background(Circle().fill(Term.accentSoft))
-                                    .overlay(Circle().strokeBorder(Term.panel, lineWidth: 1.5))
-                            }
-                        }
-
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(summaryText)
-                                .font(.system(size: 12.5, weight: .semibold))
-                                .foregroundStyle(Term.text)
-                                .lineLimit(1)
-                            if sublineCount > 0 {
-                                Text("\(sublineCount) sous-étape\(sublineCount > 1 ? "s" : "") détaillée\(sublineCount > 1 ? "s" : "")")
-                                    .font(.system(size: 11))
+                                    .font(.system(size: 9, weight: .semibold))
                                     .foregroundStyle(Term.muted)
+                                    .frame(width: 17, height: 17)
+                                    .background(Circle().fill(Term.panelElevated))
+                                    .overlay(Circle().strokeBorder(Term.background, lineWidth: 1))
                             }
                         }
 
-                        Spacer(minLength: 8)
+                        Text(summaryText)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(Term.muted)
+                            .lineLimit(1)
 
-                        HStack(spacing: 4) {
-                            Text(expanded ? "Masquer" : "Voir")
-                                .font(.system(size: 11.5, weight: .medium))
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 10, weight: .semibold))
-                                .rotationEffect(.degrees(expanded ? 90 : 0))
+                        if sublineCount > 0 {
+                            Text("· \(sublineCount)")
+                                .font(.system(size: 11.5, weight: .regular))
+                                .foregroundStyle(Term.muted.opacity(0.72))
                         }
-                        .foregroundStyle(Term.muted)
+
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(Term.muted.opacity(0.75))
+                            .rotationEffect(.degrees(expanded ? 90 : 0))
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 9)
-                    .background(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(Term.panel)
-                    )
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Capsule().fill(Term.panel.opacity(0.85)))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .strokeBorder(expanded ? Term.accent.opacity(0.35) : Term.border, lineWidth: 1)
+                        Capsule().strokeBorder(expanded ? Term.accent.opacity(0.35) : Term.border.opacity(0.75), lineWidth: 1)
                     )
                 }
                 .buttonStyle(.plain)

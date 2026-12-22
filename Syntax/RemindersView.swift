@@ -70,7 +70,7 @@ struct RemindersView: View {
                 .foregroundColor(Term.accent)
                 .padding(.horizontal, 12).padding(.vertical, 6)
                 .background(Term.accentSoft)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
         }
     }
@@ -114,8 +114,8 @@ struct RemindersView: View {
                     }
                     .padding(12)
                     .background(Term.panel)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Term.border, lineWidth: 1))
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Term.border, lineWidth: 1))
                     .onTapGesture {
                         Haptics.play(.navigation)
                         editing = reminder

@@ -24,6 +24,56 @@ private struct SyntaxComponent: Decodable {
     let labels: [String]?
     let values: [Double]?
     let imageURL: String?
+
+    enum CodingKeys: String, CodingKey {
+        case kind, type, title, description, fields, columns, rows, actions, labels, values
+        case imageURL, image_url, imageUrl, url
+    }
+
+    init(
+        kind: String,
+        title: String? = nil,
+        description: String? = nil,
+        fields: [Field]? = nil,
+        columns: [String]? = nil,
+        rows: [[String]]? = nil,
+        actions: [Action]? = nil,
+        labels: [String]? = nil,
+        values: [Double]? = nil,
+        imageURL: String? = nil
+    ) {
+        self.kind = kind
+        self.title = title
+        self.description = description
+        self.fields = fields
+        self.columns = columns
+        self.rows = rows
+        self.actions = actions
+        self.labels = labels
+        self.values = values
+        self.imageURL = imageURL
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let img = (try? c.decodeIfPresent(String.self, forKey: .imageURL))
+            ?? (try? c.decodeIfPresent(String.self, forKey: .image_url))
+            ?? (try? c.decodeIfPresent(String.self, forKey: .imageUrl))
+            ?? (try? c.decodeIfPresent(String.self, forKey: .url))
+        let k = (try? c.decodeIfPresent(String.self, forKey: .kind))
+            ?? (try? c.decodeIfPresent(String.self, forKey: .type))
+            ?? ((img?.isEmpty == false) ? "image" : "")
+        self.kind = k
+        self.title = try? c.decodeIfPresent(String.self, forKey: .title)
+        self.description = try? c.decodeIfPresent(String.self, forKey: .description)
+        self.fields = try? c.decodeIfPresent([Field].self, forKey: .fields)
+        self.columns = try? c.decodeIfPresent([String].self, forKey: .columns)
+        self.rows = try? c.decodeIfPresent([[String]].self, forKey: .rows)
+        self.actions = try? c.decodeIfPresent([Action].self, forKey: .actions)
+        self.labels = try? c.decodeIfPresent([String].self, forKey: .labels)
+        self.values = try? c.decodeIfPresent([Double].self, forKey: .values)
+        self.imageURL = img
+    }
 }
 
 struct SyntaxInteractiveBlock: View {
@@ -264,36 +314,194 @@ struct SyntaxInteractiveBlock: View {
     }
 
     @ViewBuilder private func image(_ value: SyntaxComponent) -> some View {
-        if let raw = value.imageURL, let url = URL(string: raw), url.scheme == "https" {
-            AsyncImage(url: url) { phase in
-                switch phase {
-                case .success(let image): image.resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 10))
-                case .failure: Label("Image indisponible", systemImage: "photo").foregroundColor(Term.muted)
-                default: ProgressView().tint(accent).frame(maxWidth: .infinity).padding()
-                }
-            }
-        } else { unsupported }
+        if let raw = value.imageURL?.trimmingCharacters(in: .whitespacesAndNewlines),
+           let url = URL(string: raw) ?? raw.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed).flatMap(URL.init(string:)),
+           url.scheme == "https" {
+            GeneratedImageView(url: url, caption: value.description)
+        } else {
+            unsupported
+        }
     }
 
     private var unsupported: some View { Text("Ce type de composant n'est pas pris en charge.").font(.system(size: 12)).foregroundColor(Term.muted) }
     private func icon(for kind: String) -> String { ["questionnaire":"list.clipboard", "quiz":"checkmark.seal", "actions":"hand.tap", "table":"tablecells", "chart":"chart.bar", "image":"photo" ][kind] ?? "square.grid.2x2" }
     private func label(for kind: String) -> String { ["questionnaire":"Questionnaire", "quiz":"Quiz interactif", "actions":"Choix", "table":"Tableau", "chart":"Graphique", "image":"Image" ][kind] ?? "Composant" }
     private func decode() {
-        let cleaned = source.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let data = cleaned.data(using: .utf8) else { return }
-        let payload: Data
-        if let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-           let nested = object["component"],
-           let nestedData = try? JSONSerialization.data(withJSONObject: nested) {
-            payload = nestedData
-        } else {
-            payload = data
+        var cleaned = source.trimmingCharacters(in: .whitespacesAndNewlines)
+        if cleaned.hasPrefix("```") {
+            let lines = cleaned.components(separatedBy: .newlines)
+            if lines.count >= 2 {
+                cleaned = lines.dropFirst().dropLast(lines.last?.trimmingCharacters(in: .whitespaces).hasPrefix("```") == true ? 1 : 0).joined(separator: "\n")
+            }
         }
-        guard let decoded = try? JSONDecoder().decode(SyntaxComponent.self, from: payload) else { return }
-        component = decoded
+        // Extrait le bloc JSON même si du texte parasite l'entoure.
+        if let start = cleaned.firstIndex(of: "{"), let end = cleaned.lastIndex(of: "}"), start < end {
+            cleaned = String(cleaned[start...end])
+        }
+        // Supprime les virgules finales invalides avant } ou ].
+        cleaned = cleaned.replacingOccurrences(of: ",\\s*([}\\]])", with: "$1", options: .regularExpression)
+
+        if let data = cleaned.data(using: .utf8) {
+            let payload: Data
+            if let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let nested = object["component"],
+               let nestedData = try? JSONSerialization.data(withJSONObject: nested) {
+                payload = nestedData
+            } else {
+                payload = data
+            }
+            if let decoded = try? JSONDecoder().decode(SyntaxComponent.self, from: payload), !decoded.kind.isEmpty {
+                component = decoded
+                return
+            }
+        }
+
+        // Repli ultime pour un bloc image mal formé : récupère la première URL HTTPS.
+        if let range = source.range(of: "https://[^\\s\"')\\]]+", options: .regularExpression) {
+            let urlStr = String(source[range])
+            if urlStr.contains("pollinations.ai") || urlStr.lowercased().contains("image") || urlStr.lowercased().hasSuffix(".png") || urlStr.lowercased().hasSuffix(".jpg") || urlStr.lowercased().hasSuffix(".webp") {
+                component = SyntaxComponent(kind: "image", title: "Image générée", imageURL: urlStr)
+            }
+        }
     }
 }
 
+
+
+/// Animation de génération d'image façon Gemini / ChatGPT : halo aurore en mouvement,
+/// reflet diagonal doux et pulsation d'étoiles pendant le chargement.
+struct ImageGenerationPlaceholder: View {
+    var label: String = "Création de l’image…"
+
+    var body: some View {
+        TimelineView(.animation) { context in
+            let t = context.date.timeIntervalSinceReferenceDate
+            let dx1 = sin(t * 0.7) * 65
+            let dy1 = cos(t * 0.6) * 42
+            let dx2 = cos(t * 0.55) * 70
+            let dy2 = sin(t * 0.65) * 48
+            let sweep = (t.truncatingRemainder(dividingBy: 2.2) / 2.2) * 2.2 - 0.6
+            let pulse = 0.86 + 0.14 * sin(t * 2.6)
+
+            ZStack {
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(Term.background)
+
+                // Halos aurore mouvants
+                Circle()
+                    .fill(Term.accent.opacity(0.42))
+                    .frame(width: 190, height: 190)
+                    .blur(radius: 48)
+                    .offset(x: dx1 - 40, y: dy1 - 24)
+
+                Circle()
+                    .fill(Color(red: 0.45, green: 0.36, blue: 0.78).opacity(0.36))
+                    .frame(width: 180, height: 180)
+                    .blur(radius: 50)
+                    .offset(x: dx2 + 45, y: dy2 + 28)
+
+                Circle()
+                    .fill(Term.ok.opacity(0.24))
+                    .frame(width: 140, height: 140)
+                    .blur(radius: 44)
+                    .offset(x: -dx1 * 0.6, y: dy2 * 0.5)
+
+                // Reflet diagonal doux
+                GeometryReader { geo in
+                    LinearGradient(
+                        stops: [
+                            .init(color: .clear, location: 0),
+                            .init(color: .white.opacity(0.16), location: 0.5),
+                            .init(color: .clear, location: 1),
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                    .frame(width: geo.size.width * 0.7)
+                    .offset(x: geo.size.width * sweep)
+                }
+                .allowsHitTesting(false)
+
+                // Centre animé
+                VStack(spacing: 12) {
+                    ZStack {
+                        Circle()
+                            .fill(Term.panel.opacity(0.65))
+                            .frame(width: 52, height: 52)
+                            .overlay(Circle().strokeBorder(Term.border.opacity(0.7), lineWidth: 1))
+                            .scaleEffect(pulse)
+
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 21, weight: .medium))
+                            .foregroundStyle(Term.accent)
+                            .scaleEffect(pulse)
+                    }
+
+                    Text(label)
+                        .font(.system(size: 13, weight: .medium, design: .rounded))
+                        .foregroundStyle(Term.text.opacity(0.88))
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 250)
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(Term.border.opacity(0.8), lineWidth: 1)
+            )
+        }
+    }
+}
+
+private struct GeneratedImageView: View {
+    let url: URL
+    let caption: String?
+    @State private var attempt = 0
+    @State private var revealed = false
+
+    var body: some View {
+        AsyncImage(url: url, transaction: Transaction(animation: Motion.gentle)) { phase in
+            switch phase {
+            case .success(let img):
+                img
+                    .resizable()
+                    .scaledToFit()
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .blur(radius: revealed ? 0 : 16)
+                    .scaleEffect(revealed ? 1 : 1.03)
+                    .opacity(revealed ? 1 : 0.35)
+                    .onAppear {
+                        withAnimation(.easeOut(duration: 0.6)) { revealed = true }
+                    }
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .strokeBorder(Term.border.opacity(0.5), lineWidth: 1)
+                    )
+            case .failure:
+                VStack(spacing: 10) {
+                    Image(systemName: "photo.badge.exclamationmark")
+                        .font(.title2)
+                        .foregroundStyle(Term.muted)
+                    Text("Chargement interrompu")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(Term.muted)
+                    Button("Réessayer") {
+                        revealed = false
+                        attempt += 1
+                    }
+                    .buttonStyle(ActionChipButtonStyle(active: true))
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 180)
+                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Term.background))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Term.border, lineWidth: 1))
+            default:
+                ImageGenerationPlaceholder(label: caption?.isEmpty == false ? caption! : "Création de l’image…")
+            }
+        }
+        .id("\(url.absoluteString)-\(attempt)")
+    }
+}
 
 extension Notification.Name {
     static let syntaxInteractiveSubmit = Notification.Name("SyntaxInteractiveSubmit")
