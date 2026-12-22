@@ -8,10 +8,11 @@ struct SidebarView: View {
     @ObservedObject var app: AppModel
     let onClose: () -> Void
     let onSettings: () -> Void
-    let onMemory: () -> Void
     let onInstructions: () -> Void
     let onTrash: () -> Void
     let onNotes: () -> Void
+    let onReminders: () -> Void
+    let onTodo: () -> Void
 
     @State private var search = ""
     @State private var openedProjectID: String?
@@ -186,10 +187,6 @@ struct SidebarView: View {
                 utilityButton(title: "Nouveau projet", icon: "folder.badge.plus") {
                     beginNewProject(for: nil)
                 }
-                utilityButton(title: "Mémoire", icon: "brain.head.profile", accent: true) {
-                    Haptics.play(.navigation)
-                    onMemory()
-                }
             }
             utilityButton(title: "Instructions personnalisées", icon: "slider.horizontal.3") {
                 Haptics.play(.navigation)
@@ -198,6 +195,14 @@ struct SidebarView: View {
             utilityButton(title: "Notes", icon: "note.text") {
                 Haptics.play(.navigation)
                 onNotes()
+            }
+            utilityButton(title: "Rappels", icon: "bell") {
+                Haptics.play(.navigation)
+                onReminders()
+            }
+            utilityButton(title: "Tâches", icon: "checklist") {
+                Haptics.play(.navigation)
+                onTodo()
             }
 
             ScrollView {

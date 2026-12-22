@@ -31,7 +31,7 @@ struct TasksView: View {
             Term.background.ignoresSafeArea()
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
-                    Text("$ taches").font(Term.mono(18)).foregroundColor(Term.accent)
+                    Text("$ tâches planifiées").font(Term.mono(18)).foregroundColor(Term.accent)
                     Spacer()
                     Button { adding = true } label: {
                         Image(systemName: "plus").foregroundColor(Term.accent)

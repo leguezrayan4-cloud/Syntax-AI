@@ -28,8 +28,9 @@ struct MainView: View {
     @State private var showPDFShare = false
     @State private var pdfURL: URL?
     @AppStorage("tutorialSeen") private var tutorialSeen = false
-    @State private var showMemory = false
     @State private var showNotes = false
+    @State private var showReminders = false
+    @State private var showTodo = false
     @State private var showInstructions = false
     @State private var showTrash = false
     @State private var showSearch = false
@@ -100,9 +101,6 @@ struct MainView: View {
                     onSettings: {
                         showSettings = true
                     },
-                    onMemory: {
-                        showMemory = true
-                    },
                     onInstructions: {
                         showInstructions = true
                     },
@@ -111,6 +109,12 @@ struct MainView: View {
                     },
                     onNotes: {
                         showNotes = true
+                    },
+                    onReminders: {
+                        showReminders = true
+                    },
+                    onTodo: {
+                        showTodo = true
                     }
                 )
                 .frame(width: 312)
@@ -244,8 +248,9 @@ struct MainView: View {
             photoSelection = []
             Task { await vm.addMedia(items) }
         }
-        .sheet(isPresented: $showMemory) { MemoryView() }
         .sheet(isPresented: $showNotes) { NotesView() }
+        .sheet(isPresented: $showReminders) { RemindersView() }
+        .sheet(isPresented: $showTodo) { ToDoView() }
         .sheet(isPresented: $showInstructions) { InstructionsView() }
         .sheet(isPresented: $showTrash) { TrashView(vm: vm) }
     }
