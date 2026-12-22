@@ -35,6 +35,12 @@ final class AppModel: ObservableObject {
         // Comme l'ancienne version : si Face ID est activé, l'app démarre verrouillée
         // et demande immédiatement Face ID avant de montrer les conversations.
         locked = Session.faceIDEnabled
+        // Dès que le réseau revient, si on était entré en invité hors-ligne (sans jamais
+        // avoir parlé au serveur), on resynchronise pour récupérer le vrai quota/identifiant.
+        NetworkMonitor.shared.onReconnect { [weak self] in
+            guard let self, self.pendingGuestSync else { return }
+            Task { @MainActor in await self.refreshMe() }
+        }
     }
 
     /// Durée minimale de l'écran de chargement : sans elle, il disparaîtrait avant d'être vu
@@ -43,6 +49,10 @@ final class AppModel: ObservableObject {
 
     /// Dernier type de compte connu (user / guest), pour ouvrir l'app hors ligne.
     private static let lastKindKey = "lastAccountKind"
+    private static let cachedMeKey = "cachedMeInfo"
+    /// Vrai si on est entré en mode invité hors-ligne sans jamais avoir pu joindre le serveur :
+    /// il faudra re-synchroniser (quota réel, identifiant serveur…) dès que le réseau revient.
+    @Published private(set) var pendingGuestSync = false
 
     func bootstrap() async {
         let start = Date()
@@ -63,7 +73,9 @@ final class AppModel: ObservableObject {
         do {
             let info = try await API.send(MeInfo.self, "GET", "api/me")
             me = info
+            pendingGuestSync = false
             UserDefaults.standard.set(info.kind, forKey: Self.lastKindKey)
+            SecureStore.save(Self.cachedMeKey, info)
             // Au démarrage, la phase finale est posée par bootstrap() après la durée minimale.
             if animated { phase = info.kind == "user" ? .user : .guest }
         } catch let err as APIError where err.status == 401 || err.status == 403 {
@@ -76,12 +88,33 @@ final class AppModel: ObservableObject {
             // Serveur injoignable (hors ligne, serveur en veille) : on garde la session et on ouvre
             // l'app avec le cache local, au lieu de déconnecter l'utilisateur.
             if let kind = UserDefaults.standard.string(forKey: Self.lastKindKey) {
+                me = SecureStore.load(Self.cachedMeKey, as: MeInfo.self) ?? me
                 phase = kind == "user" ? .user : .guest
             } else {
                 phase = .signedOut
                 authError = "Pas de connexion au serveur. Réessaie quand il sera disponible."
             }
         }
+    }
+
+    /// Place l'app en mode invité uniquement local, sans serveur : utilisé quand on tente
+    /// `continueAsGuest()` sans réseau et qu'aucune session (même invité) n'a jamais réussi
+    /// à joindre le serveur auparavant. Le quota affiché est provisoire ; `pendingGuestSync`
+    /// déclenchera une vraie synchronisation dès que la connexion reviendra.
+    private func enterOfflineGuestSession() {
+        let placeholder = MeInfo(
+            kind: "guest",
+            username: nil,
+            tier: "guest",
+            label: "Invité (hors-ligne)",
+            quota: Quota(daily: 0, used: 0, left: 0, unlimited: true),
+            isAdmin: false
+        )
+        me = placeholder
+        pendingGuestSync = true
+        UserDefaults.standard.set("guest", forKey: Self.lastKindKey)
+        SecureStore.save(Self.cachedMeKey, placeholder)
+        phase = .guest
     }
 
     func auth(username: String, password: String, register: Bool) async {
@@ -102,7 +135,19 @@ final class AppModel: ObservableObject {
     func continueAsGuest() async {
         authError = nil
         let wasSignedOut = phase == .signedOut
-        await refreshMe()
+        if !NetworkMonitor.shared.isOnline {
+            // Pas de réseau du tout : inutile de tenter l'appel, on ouvre directement
+            // une session invité locale (cache si on en a déjà une, sinon nouvelle).
+            if UserDefaults.standard.string(forKey: Self.lastKindKey) != nil,
+               let cached = SecureStore.load(Self.cachedMeKey, as: MeInfo.self) {
+                me = cached
+                phase = cached.kind == "user" ? .user : .guest
+            } else {
+                enterOfflineGuestSession()
+            }
+        } else {
+            await refreshMe()
+        }
         if wasSignedOut && phase != .signedOut { justAuthenticated = true }
     }
 
@@ -209,7 +254,7 @@ struct RootView: View {
             case .signedOut:
                 AuthView(app: app)
             case .guest, .user:
-                MainView(app: app).id(accentRaw)
+                AppTabView(app: app).id(accentRaw)
             }
             if app.locked {
                 LockView(app: app)

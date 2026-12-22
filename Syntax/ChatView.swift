@@ -29,6 +29,7 @@ struct MainView: View {
     @State private var pdfURL: URL?
     @AppStorage("tutorialSeen") private var tutorialSeen = false
     @State private var showMemory = false
+    @State private var showNotes = false
     @State private var showInstructions = false
     @State private var showTrash = false
     @State private var showSearch = false
@@ -107,6 +108,9 @@ struct MainView: View {
                     },
                     onTrash: {
                         showTrash = true
+                    },
+                    onNotes: {
+                        showNotes = true
                     }
                 )
                 .frame(width: 312)
@@ -146,7 +150,7 @@ struct MainView: View {
             await vm.refreshAll(silent: false)
             await vm.restoreLastChatIfNeeded()
             // Le retour réseau relance la file d'attente une seule fois, pas en boucle aveugle.
-            NetworkMonitor.shared.onReconnect = { [weak vm] in
+            NetworkMonitor.shared.onReconnect { [weak vm] in
                 vm?.resumePendingQueues()
             }
             // Actualisation silencieuse en arrière-plan uniquement (plus de retente hors-ligne ici :
@@ -241,6 +245,7 @@ struct MainView: View {
             Task { await vm.addMedia(items) }
         }
         .sheet(isPresented: $showMemory) { MemoryView() }
+        .sheet(isPresented: $showNotes) { NotesView() }
         .sheet(isPresented: $showInstructions) { InstructionsView() }
         .sheet(isPresented: $showTrash) { TrashView(vm: vm) }
     }

@@ -13,8 +13,9 @@ final class NetworkMonitor: ObservableObject {
     private let monitor = NWPathMonitor()
     private let queue = DispatchQueue(label: "syntax.network-monitor")
 
-    /// Appelé une seule fois, quand on repasse de hors-ligne à en-ligne.
-    var onReconnect: (() -> Void)?
+    /// Plusieurs parties de l'app (file de messages, session invité, future sync Notes/Rappels…)
+    /// ont chacune besoin d'être prévenues du retour réseau : on garde une liste, pas un seul slot.
+    private var reconnectHandlers: [() -> Void] = []
 
     private init() {
         monitor.pathUpdateHandler = { [weak self] path in
@@ -24,10 +25,16 @@ final class NetworkMonitor: ObservableObject {
                 let wasOffline = !self.isOnline
                 self.isOnline = satisfied
                 if wasOffline && satisfied {
-                    self.onReconnect?()
+                    for handler in self.reconnectHandlers { handler() }
                 }
             }
         }
         monitor.start(queue: queue)
+    }
+
+    /// Enregistre un observateur appelé à chaque transition hors-ligne → en-ligne.
+    /// N'écrase jamais les observateurs déjà enregistrés par d'autres parties de l'app.
+    func onReconnect(_ handler: @escaping () -> Void) {
+        reconnectHandlers.append(handler)
     }
 }

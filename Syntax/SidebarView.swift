@@ -11,6 +11,7 @@ struct SidebarView: View {
     let onMemory: () -> Void
     let onInstructions: () -> Void
     let onTrash: () -> Void
+    let onNotes: () -> Void
 
     @State private var search = ""
     @State private var openedProjectID: String?
@@ -193,6 +194,10 @@ struct SidebarView: View {
             utilityButton(title: "Instructions personnalisées", icon: "slider.horizontal.3") {
                 Haptics.play(.navigation)
                 onInstructions()
+            }
+            utilityButton(title: "Notes", icon: "note.text") {
+                Haptics.play(.navigation)
+                onNotes()
             }
 
             ScrollView {
