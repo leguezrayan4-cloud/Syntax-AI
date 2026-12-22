@@ -972,7 +972,7 @@ struct MainView: View {
                         .padding(.vertical, 8)
                         .frame(maxWidth: .infinity)
                 } else {
-                    Text("</>")
+                    Text(">_")
                         .font(.system(size: 12 * scale, weight: .bold, design: .rounded))
                         .foregroundColor(Term.accent)
                         .padding(.leading, 13)
@@ -1284,7 +1284,26 @@ struct MessageView: View {
             // (ex. « site visité : … »), paramètres et résultat d'un outil.
             // La réflexion n'apparaît jamais dans le corps de la réponse.
             if !message.activities.isEmpty {
-                TerminalActivityLog(activities: message.activities, onToggle: onToggleActivity)
+                TerminalActivityLog(
+                    activities: message.activities,
+                    isLive: showCursor || message.activities.contains { $0.running },
+                    onToggle: onToggleActivity
+                )
+            }
+
+            if message.cancelled {
+                HStack(spacing: 6) {
+                    Image(systemName: "stop.circle.fill")
+                        .font(.system(size: 12))
+                    Text("Génération annulée")
+                        .font(.system(size: 12, weight: .medium))
+                }
+                .foregroundStyle(Term.muted)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(Term.panel))
+                .overlay(Capsule().strokeBorder(Term.border, lineWidth: 1))
+                .transition(.opacity.combined(with: .scale(scale: 0.96)))
             }
 
             // Réponse rendue en Markdown (gras, titres, listes, code, tableaux…) ; le curseur
@@ -1378,9 +1397,64 @@ struct MessageView: View {
 /// (ex. « site visité : … »), ses paramètres et son résultat.
 struct TerminalActivityLog: View {
     let activities: [Activity]
+    var isLive: Bool = false
     let onToggle: (String) -> Void
+    @State private var expanded = false
+
+    private var summaryText: String {
+        let reasoningCount = activities.filter { $0.kind == .reasoning }.count
+        let searchCount = activities.filter {
+            $0.kind == .tool && ($0.icon == "search" || $0.label.lowercased().contains("recherche") || $0.label.lowercased().contains("vérification") || $0.label.lowercased().contains("recoupement") || $0.label.lowercased().contains("validation"))
+        }.count
+        let otherToolCount = max(0, activities.filter { $0.kind == .tool }.count - searchCount)
+
+        var parts: [String] = []
+        if reasoningCount > 0 {
+            parts.append("\(reasoningCount) réflexion\(reasoningCount > 1 ? "s" : "")")
+        }
+        if searchCount > 0 {
+            parts.append("\(searchCount) recherche\(searchCount > 1 ? "s" : "") web")
+        }
+        if otherToolCount > 0 {
+            parts.append("\(otherToolCount) outil\(otherToolCount > 1 ? "s" : "")")
+        }
+        return parts.isEmpty ? "\(activities.count) étape\(activities.count > 1 ? "s" : "")" : parts.joined(separator: " · ")
+    }
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if isLive {
+                timelineList
+            } else {
+                Button {
+                    withAnimation(Motion.crisp) { expanded.toggle() }
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(Term.muted)
+                            .rotationEffect(.degrees(expanded ? 90 : 0))
+                        Text(summaryText)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(Term.muted)
+                            .lineLimit(1)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(Capsule().fill(Term.panel))
+                    .overlay(Capsule().strokeBorder(Term.border, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+
+                if expanded {
+                    timelineList
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                }
+            }
+        }
+    }
+
+    private var timelineList: some View {
         VStack(alignment: .leading, spacing: 5) {
             ForEach(Array(activities.enumerated()), id: \.element.id) { index, activity in
                 TerminalActivityLine(
@@ -1390,7 +1464,7 @@ struct TerminalActivityLog: View {
                 )
             }
         }
-        .padding(.vertical, 1)
+        .padding(.vertical, 2)
         .padding(.leading, 14)
     }
 }

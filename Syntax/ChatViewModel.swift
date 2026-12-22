@@ -11,6 +11,7 @@ struct Message: Identifiable {
     var reasoning: String = ""
     var activities: [Activity] = []
     var queued = false          // message en attente réseau (uniquement si l'appareil est vraiment hors ligne)
+    var cancelled = false       // vrai si l'utilisateur a arrêté la génération en cours
     /// Images envoyées au modèle telles quelles (identifiants côté serveur) ; `imageData` = octets JPEG avant l'envoi.
     var imageIDs: [String] = []
     var imageData: [Data] = []
@@ -994,6 +995,13 @@ final class ChatViewModel: ObservableObject {
         guard session.isWriting || session.draining || session.activeTask != nil || session.activeJobID != nil else { return }
         session.stopRequested = true
         session.activeTask?.cancel()
+        // Conserve toutes les lignes d'activité et le texte déjà reçu ; marque la bulle comme annulée.
+        if let idx = session.messages.lastIndex(where: { $0.role == "assistant" }) {
+            session.messages[idx].cancelled = true
+            for j in session.messages[idx].activities.indices where session.messages[idx].activities[j].running {
+                session.messages[idx].activities[j].running = false
+            }
+        }
         // Le serveur conserve le texte partiel et annule la génération du job.
         if let jid = session.activeJobID {
             Task { _ = try? await API.send(OKReply.self, "POST", "api/jobs/\(jid)/cancel") }
@@ -1036,10 +1044,25 @@ final class ChatViewModel: ObservableObject {
 
     /// Bulle assistant avec la ligne « Réflexion » déjà en attente : elle tourne tant que
     /// le modèle travaille et disparaît d'elle-même si la réponse arrive sans réflexion.
+    private static let reasoningLabels = [
+        "Analyse de la demande",
+        "Réflexion",
+        "Vérification",
+        "Mise en perspective",
+        "Recoupement",
+        "Synthèse",
+        "Préparation de la réponse",
+    ]
+
+    private func nextReasoningLabel(in message: Message) -> String {
+        let count = message.activities.filter { $0.kind == .reasoning }.count
+        return Self.reasoningLabels[count % Self.reasoningLabels.count]
+    }
+
     private func makeAssistantPlaceholder() -> Message {
         var placeholder = Message(role: "assistant", text: "")
         placeholder.activities = [
-            Activity(id: "reflexion-\(UUID().uuidString.lowercased())", label: "Réflexion",
+            Activity(id: "reflexion-\(UUID().uuidString.lowercased())", label: Self.reasoningLabels[0],
                      kind: .reasoning, icon: "reflection", running: true),
         ]
         return placeholder
@@ -1056,7 +1079,7 @@ final class ChatViewModel: ObservableObject {
             return
         }
         message.activities.append(
-            Activity(id: "reflexion-\(UUID().uuidString.lowercased())", label: "Réflexion",
+            Activity(id: "reflexion-\(UUID().uuidString.lowercased())", label: nextReasoningLabel(in: message),
                      kind: .reasoning, icon: "reflection", text: chunk, running: running)
         )
     }
@@ -1075,8 +1098,10 @@ final class ChatViewModel: ObservableObject {
 
     /// Fin de flux : plus aucune activité ne tourne, lignes de réflexion vides retirées.
     private func finalizeActivities(in message: inout Message) {
-        message.activities.removeAll {
-            $0.kind == .reasoning && $0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        if !message.cancelled {
+            message.activities.removeAll {
+                $0.kind == .reasoning && $0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }
         }
         for j in message.activities.indices where message.activities[j].running {
             message.activities[j].running = false
