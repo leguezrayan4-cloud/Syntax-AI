@@ -120,13 +120,12 @@ enum TextSizeOption: String, CaseIterable, Identifiable {
     }
 }
 
-/// Les 4 polices proposées pour les réponses de l'IA.
+/// Les 3 polices proposées pour les réponses de l'IA.
 enum AIFont: String, CaseIterable, Identifiable {
-    // Mêmes valeurs stockées que l'ancienne version (dont « eduVIC »).
+    // Mêmes valeurs stockées que l'ancienne version.
     case nunito = "nunito"
     case robotoSlab = "robotoSlab"
     case jetBrainsMono = "jetBrainsMono"
-    case eduHand = "eduVIC"
 
     static let selectedKey = "aiFont"
 
@@ -137,7 +136,6 @@ enum AIFont: String, CaseIterable, Identifiable {
         case .nunito: return "Nunito"
         case .robotoSlab: return "Roboto Slab"
         case .jetBrainsMono: return "JetBrains Mono"
-        case .eduHand: return "Écriture manuscrite"
         }
     }
 
@@ -146,7 +144,6 @@ enum AIFont: String, CaseIterable, Identifiable {
         case .nunito: return "Arrondie et douce"
         case .robotoSlab: return "À empattements, posée"
         case .jetBrainsMono: return "Monospace, technique"
-        case .eduHand: return "Manuscrite, personnelle"
         }
     }
 
@@ -155,7 +152,6 @@ enum AIFont: String, CaseIterable, Identifiable {
         case .nunito: return "Nunito-Regular"
         case .robotoSlab: return "RobotoSlab-Regular"
         case .jetBrainsMono: return "JetBrainsMonoRoman-Regular"
-        case .eduHand: return "EduAUVICWANTHand-Regular"
         }
     }
 
@@ -165,7 +161,6 @@ enum AIFont: String, CaseIterable, Identifiable {
         case .nunito: return "nunito"
         case .robotoSlab: return "roboto slab"
         case .jetBrainsMono: return "jetbrains"
-        case .eduHand: return "edu au vic"
         }
     }
 

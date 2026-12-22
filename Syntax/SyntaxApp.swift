@@ -5,7 +5,7 @@ import CoreText
 /// Enregistre les polices incluses dans l'app (sinon les réponses restent en police système).
 enum BundledFonts {
     static func register() {
-        let names = ["Nunito-Regular", "RobotoSlab-Regular", "JetBrainsMono-Regular", "EduVICWANTHand-Regular"]
+        let names = ["Nunito-Regular", "RobotoSlab-Regular", "JetBrainsMono-Regular"]
         for name in names {
             let url = Bundle.main.url(forResource: name, withExtension: "ttf")
                 ?? Bundle.main.url(forResource: name, withExtension: "ttf", subdirectory: "Fonts")
