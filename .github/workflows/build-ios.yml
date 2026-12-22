@@ -1,0 +1,66 @@
+name: Build IPA non signé
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Installer XcodeGen
+        run: brew install xcodegen
+
+      - name: Nettoyer l'ancien composant interactif en double
+        run: |
+          # InteractiveComponents.swift contient la version actuelle et complète.
+          # Certaines anciennes versions du dépôt contiennent aussi InteractiveContent.swift,
+          # qui redéclare SyntaxInteractiveBlock avec une ancienne API.
+          find . -type f -name "InteractiveContent.swift" -not -path "*/.git/*" -print -delete
+
+      - name: Générer le projet Xcode
+        run: xcodegen generate
+
+      - name: Compiler sans signature
+        run: |
+          set -eo pipefail
+          xcodebuild \
+            -project Syntax.xcodeproj \
+            -scheme Syntax \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$GITHUB_WORKSPACE/derived" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Créer l'IPA
+        run: |
+          set -eo pipefail
+          APP_PATH=$(find "$GITHUB_WORKSPACE/derived/Build/Products" -maxdepth 2 -name "*.app" -type d | head -n 1)
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          zip -qr Syntax.ipa Payload
+
+      - name: Publier l'IPA dans une Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          gh release create "build-${{ github.run_number }}" Syntax.ipa \
+            --repo "${{ github.repository }}" \
+            --target "${{ github.sha }}" \
+            --title "Build ${{ github.run_number }}" \
+            --notes "IPA non signé, à installer avec AltStore ou Sideloadly."
