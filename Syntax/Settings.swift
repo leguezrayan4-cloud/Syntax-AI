@@ -262,7 +262,6 @@ struct SettingsView: View {
 
                     profileCard
                     accountSection
-                    assistantSection
                     appearanceSection
                     accessibilitySection
                     securitySection
