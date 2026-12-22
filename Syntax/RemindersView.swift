@@ -2,6 +2,8 @@ import SwiftUI
 
 struct RemindersView: View {
     var embedded: Bool = false
+    /// Ouvre directement ce rappel (utilisé par la recherche unifiée).
+    var focusID: String? = nil
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var store = ReminderStore.shared
     @State private var showNew = false
@@ -23,6 +25,8 @@ struct RemindersView: View {
             .padding(16)
         }
         .task {
+            await store.load()
+            if let focusID, let reminder = store.reminders.first(where: { $0.id == focusID }) { editing = reminder }
             let granted = await store.requestNotificationPermission()
             permissionDenied = !granted
         }
@@ -114,6 +118,12 @@ struct RemindersView: View {
                         editing = reminder
                     }
                     .swipeActions {
+                        Button(role: .destructive) { pendingDelete = reminder } label: {
+                            Label("Supprimer", systemImage: "trash")
+                        }
+                    }
+                    .contextMenu {
+                        Button { editing = reminder } label: { Label("Modifier", systemImage: "pencil") }
                         Button(role: .destructive) { pendingDelete = reminder } label: {
                             Label("Supprimer", systemImage: "trash")
                         }

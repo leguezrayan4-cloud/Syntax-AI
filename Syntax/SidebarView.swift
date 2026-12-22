@@ -8,11 +8,14 @@ struct SidebarView: View {
     @ObservedObject var app: AppModel
     let onClose: () -> Void
     let onSettings: () -> Void
-    let onInstructions: () -> Void
     let onTrash: () -> Void
     let onNotes: () -> Void
-    let onReminders: () -> Void
-    let onTodo: () -> Void
+    let onOpenNote: (String) -> Void
+    let onOpenTask: (String) -> Void
+    let onOpenReminder: (String) -> Void
+    @ObservedObject private var notesStore = NotesStore.shared
+    @ObservedObject private var todoStore = ToDoStore.shared
+    @ObservedObject private var reminderStore = ReminderStore.shared
 
     @State private var search = ""
     @State private var openedProjectID: String?
@@ -67,6 +70,20 @@ struct SidebarView: View {
 
     private var looseConversations: [ServerConversation] {
         ordered(vm.conversations.filter { $0.projectId == nil && matches($0) })
+    }
+
+    private func textMatches(_ s: String) -> Bool {
+        s.localizedCaseInsensitiveContains(trimmedSearch)
+    }
+    /// Recherche unifiée : notes, tâches et rappels qui correspondent à la recherche.
+    private var noteResults: [Note] {
+        notesStore.notes.filter { textMatches($0.title) || textMatches($0.body) }
+    }
+    private var taskResults: [ToDoItem] {
+        todoStore.items.filter { textMatches($0.title) }
+    }
+    private var reminderResults: [Reminder] {
+        reminderStore.reminders.filter { textMatches($0.title) }
     }
 
     private var searchResults: [ServerConversation] {
@@ -188,21 +205,9 @@ struct SidebarView: View {
                     beginNewProject(for: nil)
                 }
             }
-            utilityButton(title: "Instructions personnalisées", icon: "slider.horizontal.3") {
-                Haptics.play(.navigation)
-                onInstructions()
-            }
             utilityButton(title: "Notes", icon: "note.text") {
                 Haptics.play(.navigation)
                 onNotes()
-            }
-            utilityButton(title: "Rappels", icon: "bell") {
-                Haptics.play(.navigation)
-                onReminders()
-            }
-            utilityButton(title: "Tâches", icon: "checklist") {
-                Haptics.play(.navigation)
-                onTodo()
             }
 
             ScrollView {
@@ -239,6 +244,27 @@ struct SidebarView: View {
                         }
                         ForEach(searchResults) { c in
                             conversationRow(c, showProject: c.projectId != nil)
+                        }
+                        if !noteResults.isEmpty {
+                            sectionTitle("Notes")
+                            ForEach(noteResults.prefix(20)) { n in
+                                searchHitRow(icon: "note.text", title: n.title.isEmpty ? "Sans titre" : n.title,
+                                             subtitle: n.body) { onOpenNote(n.id) }
+                            }
+                        }
+                        if !taskResults.isEmpty {
+                            sectionTitle("Tâches")
+                            ForEach(taskResults.prefix(20)) { t in
+                                searchHitRow(icon: t.done ? "checkmark.circle.fill" : "circle", title: t.title,
+                                             subtitle: nil) { onOpenTask(t.id) }
+                            }
+                        }
+                        if !reminderResults.isEmpty {
+                            sectionTitle("Rappels")
+                            ForEach(reminderResults.prefix(20)) { r in
+                                searchHitRow(icon: "bell", title: r.title,
+                                             subtitle: r.date.formatted(date: .abbreviated, time: .shortened)) { onOpenReminder(r.id) }
+                            }
                         }
                     } else {
                         if !vm.projects.isEmpty {
@@ -327,6 +353,33 @@ struct SidebarView: View {
         }
         .buttonStyle(.plain)
         .padding(.top, 10)
+    }
+
+    private func searchHitRow(icon: String, title: String, subtitle: String?, action: @escaping () -> Void) -> some View {
+        Button {
+            Haptics.play(.navigation)
+            action()
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: icon)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(Term.accent)
+                    .frame(width: 20)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(Term.mono(13)).foregroundColor(Term.text).lineLimit(1)
+                    if let subtitle, !subtitle.isEmpty {
+                        Text(subtitle).font(Term.mono(11)).foregroundColor(Term.muted).lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, 9)
+            .padding(.horizontal, 11)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Term.panel))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func sectionTitle(_ text: String) -> some View {

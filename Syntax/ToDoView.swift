@@ -2,6 +2,8 @@ import SwiftUI
 
 struct ToDoView: View {
     var embedded: Bool = false
+    /// Ouvre directement cette tâche (utilisé par la recherche unifiée).
+    var focusID: String? = nil
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var store = ToDoStore.shared
     @State private var showNew = false
@@ -25,6 +27,9 @@ struct ToDoView: View {
             .padding(16)
         }
         .sheet(isPresented: $showNew) { ToDoEditorSheet(item: nil, store: store) }
+        .onAppear {
+            if let focusID, let item = store.items.first(where: { $0.id == focusID }) { editing = item }
+        }
         .sheet(item: $editing) { item in ToDoEditorSheet(item: item, store: store) }
         .alert("Supprimer cette tâche ?", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } })) {
             Button("Annuler", role: .cancel) {}
@@ -142,6 +147,12 @@ struct ToDoView: View {
             editing = item
         }
         .swipeActions {
+            Button(role: .destructive) { pendingDelete = item } label: {
+                Label("Supprimer", systemImage: "trash")
+            }
+        }
+        .contextMenu {
+            Button { editing = item } label: { Label("Modifier", systemImage: "pencil") }
             Button(role: .destructive) { pendingDelete = item } label: {
                 Label("Supprimer", systemImage: "trash")
             }

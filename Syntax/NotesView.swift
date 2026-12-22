@@ -6,6 +6,8 @@ struct NotesView: View {
     /// `false` quand ouverte en feuille modale (bouton "OK" visible) ; `true` quand c'est
     /// un onglet de la barre du bas (rien à fermer, donc pas de bouton "OK").
     var embedded: Bool = false
+    /// Ouvre directement cette note (utilisé par la recherche unifiée).
+    var focusID: String? = nil
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var store = NotesStore.shared
     @State private var query = ""
@@ -13,11 +15,17 @@ struct NotesView: View {
     @State private var newTitle = ""
     @State private var editing: Note?
     @State private var pendingDelete: Note?
+    @State private var selectedFolder: String?
+    @State private var showNewFolder = false
+    @State private var newFolderName = ""
+    @State private var renamingFolder: NoteFolder?
+    @State private var renameText = ""
 
     private var filtered: [Note] {
-        guard !query.trimmingCharacters(in: .whitespaces).isEmpty else { return store.notes }
+        let inFolder = selectedFolder == nil ? store.notes : store.notes.filter { $0.folderId == selectedFolder }
+        guard !query.trimmingCharacters(in: .whitespaces).isEmpty else { return inFolder }
         let q = query.folding(options: .diacriticInsensitive, locale: nil).lowercased()
-        return store.notes.filter {
+        return inFolder.filter {
             $0.title.folding(options: .diacriticInsensitive, locale: nil).lowercased().contains(q) ||
             $0.body.folding(options: .diacriticInsensitive, locale: nil).lowercased().contains(q)
         }
@@ -28,6 +36,7 @@ struct NotesView: View {
             Term.background.ignoresSafeArea()
             VStack(spacing: 12) {
                 header
+                folderBar
                 searchField
                 if filtered.isEmpty {
                     emptyState
@@ -36,6 +45,10 @@ struct NotesView: View {
                 }
             }
             .padding(16)
+        }
+        .task {
+            await store.load()
+            if let focusID, let note = store.notes.first(where: { $0.id == focusID }) { editing = note }
         }
         .sheet(isPresented: $showNewNote) { newNoteSheet }
         .sheet(item: $editing) { note in NoteEditorSheet(note: note, store: store) }
@@ -48,6 +61,70 @@ struct NotesView: View {
         } message: {
             Text("Cette action est définitive.")
         }
+    }
+
+    /// Barre des dossiers : « Toutes », chaque dossier, et créer un dossier.
+    private var folderBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                folderChip("Toutes", id: nil)
+                ForEach(store.folders) { folder in
+                    folderChip(folder.name, id: folder.id)
+                        .contextMenu {
+                            Button { renamingFolder = folder; renameText = folder.name } label: { Label("Renommer", systemImage: "pencil") }
+                            Button(role: .destructive) {
+                                if selectedFolder == folder.id { selectedFolder = nil }
+                                store.deleteFolder(folder.id)
+                            } label: { Label("Supprimer le dossier", systemImage: "trash") }
+                        }
+                }
+                Button { showNewFolder = true } label: {
+                    Image(systemName: "folder.badge.plus")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(Term.accent)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 7)
+                }
+                .accessibilityLabel("Nouveau dossier")
+            }
+        }
+        .alert("Renommer le dossier", isPresented: Binding(get: { renamingFolder != nil }, set: { if !$0 { renamingFolder = nil } })) {
+            TextField("Nom du dossier", text: $renameText)
+            Button("Annuler", role: .cancel) { renamingFolder = nil }
+            Button("OK") {
+                if let folder = renamingFolder {
+                    let name = renameText.trimmingCharacters(in: .whitespaces)
+                    if !name.isEmpty { store.renameFolder(folder.id, to: name) }
+                }
+                renamingFolder = nil
+            }
+        }
+        .alert("Nouveau dossier", isPresented: $showNewFolder) {
+            TextField("Nom du dossier", text: $newFolderName)
+            Button("Annuler", role: .cancel) { newFolderName = "" }
+            Button("Créer") {
+                let name = newFolderName.trimmingCharacters(in: .whitespaces)
+                if !name.isEmpty { store.createFolder(named: name) }
+                newFolderName = ""
+            }
+        }
+    }
+
+    private func folderChip(_ title: String, id: String?) -> some View {
+        Button {
+            Haptics.play(.navigation)
+            selectedFolder = id
+        } label: {
+            Text(title)
+                .font(Term.mono(12))
+                .foregroundColor(selectedFolder == id ? Term.onAccent : Term.text)
+                .padding(.horizontal, 11)
+                .padding(.vertical, 7)
+                .background(selectedFolder == id ? Term.accent : Term.panel)
+                .clipShape(Capsule())
+                .overlay(Capsule().stroke(Term.border, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
     }
 
     private var header: some View {
@@ -139,6 +216,18 @@ struct NotesView: View {
                             Label("Supprimer", systemImage: "trash")
                         }
                     }
+                    .contextMenu {
+                        Menu {
+                            Button { store.move(note.id, toFolder: nil) } label: { Label("Aucun dossier", systemImage: "tray") }
+                            ForEach(store.folders) { folder in
+                                Button { store.move(note.id, toFolder: folder.id) } label: { Label(folder.name, systemImage: "folder") }
+                            }
+                        } label: { Label("Déplacer dans…", systemImage: "folder") }
+                        Button { editing = note } label: { Label("Modifier", systemImage: "pencil") }
+                        Button(role: .destructive) { pendingDelete = note } label: {
+                            Label("Supprimer", systemImage: "trash")
+                        }
+                    }
                 }
             }
         }
@@ -158,7 +247,7 @@ struct NotesView: View {
                     Button("Créer") {
                         let title = newTitle.trimmingCharacters(in: .whitespacesAndNewlines)
                         guard !title.isEmpty else { return }
-                        let note = store.create(title: title)
+                        let note = store.create(title: title, folderId: selectedFolder)
                         showNewNote = false
                         editing = note
                     }

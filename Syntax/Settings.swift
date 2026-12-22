@@ -228,6 +228,7 @@ struct SettingsView: View {
     @AppStorage(AppSettings.speechSpeedKey) private var speechSpeedRaw = SpeechSpeed.normal.rawValue
     @AppStorage("tutorialSeen") private var tutorialSeen = true
     @State private var showTasks = false
+    @State private var showInstructions = false
     @AppStorage(AppSettings.accentKey) private var accentRaw = AccentChoice.red.rawValue
     @AppStorage(AppSettings.styleKey) private var styleRaw = "classique"
 
@@ -266,6 +267,7 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 18) {
 
                     accountSection
+                    assistantSection
                     appearanceSection
                     accessibilitySection
                     securitySection
@@ -278,6 +280,7 @@ struct SettingsView: View {
         }
         .preferredColorScheme(appearance.colorScheme)
         .sheet(isPresented: $showTasks) { TasksView() }
+        .sheet(isPresented: $showInstructions) { InstructionsView() }
         .onAppear { faceID = Session.faceIDEnabled }
     }
 
@@ -527,6 +530,20 @@ struct SettingsView: View {
                 Spacer()
             }
             .padding(14)
+        }
+
+        section("// assistant") {
+            Button {
+                showInstructions = true
+            } label: {
+                HStack {
+                    Text("Instructions personnalisées").font(Term.mono(14)).foregroundColor(Term.text)
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundColor(Term.muted)
+                }
+                .padding(14)
+            }
+            .buttonStyle(.plain)
         }
 
         section("// tâches") {

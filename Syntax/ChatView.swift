@@ -29,9 +29,11 @@ struct MainView: View {
     @State private var pdfURL: URL?
     @AppStorage("tutorialSeen") private var tutorialSeen = false
     @State private var showNotes = false
+    @State private var noteFocusID: String?
+    @State private var showTasks = false
+    @State private var taskFocusID: String?
     @State private var showReminders = false
-    @State private var showTodo = false
-    @State private var showInstructions = false
+    @State private var reminderFocusID: String?
     @State private var showTrash = false
     @State private var showSearch = false
     @State private var showFilePicker = false
@@ -101,21 +103,25 @@ struct MainView: View {
                     onSettings: {
                         showSettings = true
                     },
-                    onInstructions: {
-                        showInstructions = true
-                    },
                     onTrash: {
                         showTrash = true
                     },
                     onNotes: {
+                        noteFocusID = nil
                         showNotes = true
                     },
-                    onReminders: {
+                    onOpenNote: { id in
+                        noteFocusID = id
+                        showNotes = true
+                    },
+                    onOpenTask: { id in
+                        taskFocusID = id
+                        showTasks = true
+                    },
+                    onOpenReminder: { id in
+                        reminderFocusID = id
                         showReminders = true
                     },
-                    onTodo: {
-                        showTodo = true
-                    }
                 )
                 .frame(width: 312)
                 .transition(.move(edge: .leading))
@@ -248,10 +254,9 @@ struct MainView: View {
             photoSelection = []
             Task { await vm.addMedia(items) }
         }
-        .sheet(isPresented: $showNotes) { NotesView() }
-        .sheet(isPresented: $showReminders) { RemindersView() }
-        .sheet(isPresented: $showTodo) { ToDoView() }
-        .sheet(isPresented: $showInstructions) { InstructionsView() }
+        .sheet(isPresented: $showNotes) { NotesView(focusID: noteFocusID) }
+        .sheet(isPresented: $showTasks) { ToDoView(focusID: taskFocusID) }
+        .sheet(isPresented: $showReminders) { RemindersView(focusID: reminderFocusID) }
         .sheet(isPresented: $showTrash) { TrashView(vm: vm) }
     }
 
@@ -1227,7 +1232,36 @@ struct MessageView: View {
         .contextMenu {
             Button { onCopy() } label: { Label("Copier", systemImage: "doc.on.doc") }
             Button { onEdit() } label: { Label("Modifier", systemImage: "pencil") }
+            Divider()
+            saveToMenuItems
         }
+    }
+
+    // MARK: Ajouter le message à une note, une tâche ou un rappel
+
+    /// Première ligne du message, utilisée comme titre.
+    private var saveTitle: String {
+        let first = message.text.split(separator: "\n").first.map(String.init) ?? message.text
+        let trimmed = first.trimmingCharacters(in: .whitespaces)
+        return trimmed.isEmpty ? "Message de Syntax" : String(trimmed.prefix(60))
+    }
+
+    @ViewBuilder
+    private var saveToMenuItems: some View {
+        Button {
+            Haptics.play(.navigation)
+            _ = NotesStore.shared.create(title: saveTitle, body: message.text)
+        } label: { Label("Ajouter à une note", systemImage: "note.text") }
+        Button {
+            Haptics.play(.navigation)
+            _ = ToDoStore.shared.create(title: saveTitle)
+        } label: { Label("Ajouter à mes tâches", systemImage: "checklist") }
+        Button {
+            Haptics.play(.navigation)
+            let nineAM = Calendar.current.nextDate(after: Date(), matching: DateComponents(hour: 9, minute: 0), matchingPolicy: .nextTime)
+                ?? Date().addingTimeInterval(3600)
+            ReminderStore.shared.create(title: saveTitle, date: nineAM)
+        } label: { Label("Créer un rappel à 9 h", systemImage: "bell") }
     }
 
     // MARK: Réponses de Syntax
@@ -1261,6 +1295,8 @@ struct MessageView: View {
                         Button { onRetry() } label: { Label("Réessayer", systemImage: "arrow.clockwise") }
                             .disabled(busy)
                         Button { onSpeak() } label: { Label("Lecture à voix haute", systemImage: "speaker.wave.2.fill") }
+                        Divider()
+                        saveToMenuItems
                     }
             }
 
@@ -1291,6 +1327,8 @@ struct MessageView: View {
                     Button { onRetry() } label: { Label("Réessayer", systemImage: "arrow.clockwise") }
                         .disabled(busy)
                     Button { onSpeak() } label: { Label("Lecture à voix haute", systemImage: "speaker.wave.2.fill") }
+                    Divider()
+                    saveToMenuItems
                 } label: {
                     Image(systemName: "ellipsis")
                         .font(.system(size: 11, weight: .bold))
