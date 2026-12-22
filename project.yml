@@ -19,6 +19,7 @@ targets:
           - "**/*.md"
           - "**/*.yml"
           - "**/.DS_Store"
+          - "**/*.entitlements"
           - "Fonts/**"
       - path: Syntax/Fonts
         buildPhase: resources
@@ -39,7 +40,43 @@ targets:
         NSMicrophoneUsageDescription: "Le micro sert à dicter tes messages dans Syntax."
         NSSpeechRecognitionUsageDescription: "La reconnaissance vocale transforme ta voix en texte pour Syntax."
         NSFaceIDUsageDescription: "Face ID verrouille l'accès à tes conversations Syntax."
+    entitlements:
+      path: Syntax/Syntax.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.leguezrayan.syntax
+    dependencies:
+      - target: SyntaxWidget
+        embed: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.leguezrayan.Syntax
         TARGETED_DEVICE_FAMILY: "1"
+  SyntaxWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: SyntaxWidget
+        excludes:
+          - "**/*.md"
+          - "**/*.entitlements"
+      - path: Syntax/WidgetShared.swift
+    info:
+      path: SyntaxWidget/Info.plist
+      properties:
+        CFBundleDisplayName: Rappels Syntax
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: SyntaxWidget/SyntaxWidget.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.leguezrayan.syntax
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.leguezrayan.Syntax.SyntaxWidget
+        IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        SKIP_INSTALL: YES
