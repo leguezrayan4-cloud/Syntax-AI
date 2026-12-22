@@ -1436,6 +1436,15 @@ final class ChatViewModel: ObservableObject {
                 finalizeActivities(in: &session.messages[i])
                 if session.messages[i].text.isEmpty && session.messages[i].reasoning.isEmpty {
                     session.messages.remove(at: i)
+                } else if !busyRetry && !session.stopRequested
+                            && session.messages[i].text.isEmpty && !session.messages[i].reasoning.isEmpty {
+                    // Le modèle a terminé sa réflexion mais n'a renvoyé aucun texte final : le flux
+                    // s'est arrêté proprement (pas d'erreur réseau), donc sans ce message on affichait
+                    // juste une bulle « Réflexion » vide, muette, qui donne l'impression que l'app a
+                    // planté. Cause la plus probable : une limite de longueur atteinte côté serveur
+                    // avant la vraie réponse.
+                    session.errorText = "La réponse s'est arrêtée après la réflexion, sans texte final (probablement une limite de longueur atteinte). Réessaie, ou pose une question plus courte."
+                    Haptics.play(.warning)
                 }
             }
             if busyRetry {
