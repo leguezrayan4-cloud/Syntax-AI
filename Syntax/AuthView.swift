@@ -7,81 +7,131 @@ struct AuthView: View {
     @State private var password = ""
     @State private var busy = false
     @State private var showGuestConfirm = false
-    // Une fois confirmé, on ne redemande plus tant qu'aucun compte n'a été créé :
-    // l'app continue alors automatiquement en invité à chaque fois que c'est demandé.
+    @State private var appeared = false
     @AppStorage("guestContinueConfirmed") private var guestConfirmed = false
+
+    private var canSubmit: Bool {
+        !busy && !username.trimmingCharacters(in: .whitespaces).isEmpty && !password.isEmpty
+    }
 
     var body: some View {
         ZStack {
             Term.background.ignoresSafeArea()
-            VStack(alignment: .leading, spacing: 18) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Image("SyntaxLogo")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 64, height: 64)
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    Text("Bienvenue sur Syntax")
-                        .font(.system(size: 26, weight: .bold, design: .rounded))
-                        .foregroundColor(Term.text)
-                    Text("Connecte-toi pour retrouver tes conversations.")
-                        .font(.system(size: 14, weight: .regular, design: .rounded))
-                        .foregroundColor(Term.muted)
-                }
 
-                Picker("", selection: $register) {
-                    Text("Connexion").tag(false)
-                    Text("Créer un compte").tag(true)
-                }
-                .pickerStyle(.segmented)
-                .tint(Term.accent)
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 26) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Image("SyntaxLogo")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 58, height: 58)
+                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    .strokeBorder(Term.border, lineWidth: 1)
+                            )
 
-                field("pseudo", text: $username, secure: false)
-                field("mot de passe", text: $password, secure: true)
+                        Text("Syntax")
+                            .font(Term.display(34))
+                            .foregroundStyle(Term.text)
 
-                if let err = app.authError {
-                    Text("! " + err)
-                        .font(Term.mono(13))
-                        .foregroundColor(.red)
-                }
-
-                Button {
-                    busy = true
-                    Task {
-                        await app.auth(username: username.trimmingCharacters(in: .whitespaces),
-                                       password: password, register: register)
-                        busy = false
+                        Text("Connecte-toi pour retrouver tes conversations, tes notes et tes rappels.")
+                            .font(.subheadline)
+                            .foregroundStyle(Term.muted)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                } label: {
-                    Text(busy ? "…" : (register ? "Créer mon compte" : "Se connecter"))
-                        .font(Term.mono(15))
-                        .foregroundColor(Term.onAccent)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                        .background(Term.accent)
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                }
-                .disabled(busy || username.isEmpty || password.isEmpty)
 
-                Button {
-                    if guestConfirmed {
-                        Task { await app.continueAsGuest() }
-                    } else {
-                        showGuestConfirm = true
+                    VStack(spacing: 18) {
+                        // Sélecteur éditorial animé
+                        HStack(spacing: 6) {
+                            modePill("Connexion", selected: !register) {
+                                withAnimation(Motion.crisp) { register = false }
+                            }
+                            modePill("Créer un compte", selected: register) {
+                                withAnimation(Motion.crisp) { register = true }
+                            }
+                        }
+                        .padding(4)
+                        .background(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(Term.background)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .strokeBorder(Term.border, lineWidth: 1)
+                        )
+
+                        field("Pseudo", placeholder: "Ton identifiant", text: $username, secure: false)
+                        field("Mot de passe", placeholder: "••••••••", text: $password, secure: true)
+
+                        if let err = app.authError {
+                            HStack(spacing: 8) {
+                                Image(systemName: "exclamationmark.circle.fill")
+                                Text(err)
+                            }
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(Term.danger)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .transition(.opacity.combined(with: .move(edge: .top)))
+                        }
+
+                        Button {
+                            busy = true
+                            Task {
+                                await app.auth(
+                                    username: username.trimmingCharacters(in: .whitespaces),
+                                    password: password,
+                                    register: register
+                                )
+                                busy = false
+                            }
+                        } label: {
+                            Text(busy ? "Connexion…" : (register ? "Créer mon compte" : "Se connecter"))
+                        }
+                        .buttonStyle(AccentButtonStyle(enabled: canSubmit))
+                        .disabled(!canSubmit)
                     }
-                } label: {
-                    Text("Continuer en invité")
-                        .font(Term.mono(14))
-                        .foregroundColor(Term.muted)
-                        .frame(maxWidth: .infinity)
-                }
+                    .padding(20)
+                    .background(
+                        RoundedRectangle(cornerRadius: 24, style: .continuous)
+                            .fill(Term.panel)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 24, style: .continuous)
+                            .strokeBorder(Term.border, lineWidth: 1)
+                    )
 
-                Text("En invité, tes conversations restent sur le serveur, dans un espace séparé de celui des comptes.")
-                    .font(Term.mono(11))
-                    .foregroundColor(Term.muted)
+                    VStack(spacing: 10) {
+                        Button {
+                            if guestConfirmed {
+                                Task { await app.continueAsGuest() }
+                            } else {
+                                showGuestConfirm = true
+                            }
+                        } label: {
+                            Text("Continuer en invité")
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(Term.muted)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 8)
+                        }
+                        .buttonStyle(.plain)
+
+                        Text("En mode invité, tes conversations restent dans un espace séparé de celui des comptes.")
+                            .font(.caption2)
+                            .foregroundStyle(Term.muted)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity)
+                    }
+                }
+                .padding(.horizontal, 24)
+                .padding(.vertical, 40)
+                .opacity(appeared ? 1 : 0)
+                .offset(y: appeared ? 0 : 12)
+                .animation(Motion.gentle, value: appeared)
             }
-            .padding(24)
         }
+        .onAppear { appeared = true }
         .alert("Continuer sans compte ?", isPresented: $showGuestConfirm) {
             Button("Annuler", role: .cancel) {}
             Button("Continuer en invité") {
@@ -93,26 +143,48 @@ struct AuthView: View {
         }
     }
 
-    private func field(_ label: String, text: Binding<String>, secure: Bool) -> some View {
+    private func modePill(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(selected ? .white : Term.muted)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 9)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(selected ? Term.accent : Color.clear)
+                )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func field(_ label: String, placeholder: String, text: Binding<String>, secure: Bool) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(label)
-                .font(Term.mono(12))
-                .foregroundColor(Term.muted)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Term.muted)
+                .textCase(.uppercase)
+
             Group {
                 if secure {
-                    SecureField("", text: text)
+                    SecureField(placeholder, text: text)
                 } else {
-                    TextField("", text: text)
+                    TextField(placeholder, text: text)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                 }
             }
-            .font(Term.mono(15))
-            .foregroundColor(Term.text)
-            .padding(12)
-            .background(Term.panel)
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Term.border, lineWidth: 1))
+            .font(.system(size: 16))
+            .foregroundStyle(Term.text)
+            .padding(14)
+            .background(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(Term.background)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(Term.border, lineWidth: 1)
+            )
         }
     }
 }

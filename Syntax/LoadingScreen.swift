@@ -1,19 +1,45 @@
 import SwiftUI
 
-/// Écran de démarrage : le nom « Syntax » se révèle de gauche à droite, puis un reflet
-/// lumineux le parcourt en boucle (même animation que les lignes d'activité du chat).
+/// Écran de démarrage épuré : arc indigo animé et titre serif.
 struct LoadingScreen: View {
+    @State private var spin = false
+    @State private var revealed = false
+
     var body: some View {
         ZStack {
             Term.background.ignoresSafeArea()
-            ActivityLabel(text: "Syntax", running: true, animated: true, baseColor: Term.muted)
-                .font(Term.mono(36).weight(.bold))
-                .accessibilityLabel("Syntax, chargement")
+
+            VStack(spacing: 20) {
+                ZStack {
+                    Circle()
+                        .stroke(Term.border, lineWidth: 4)
+                        .frame(width: 58, height: 58)
+
+                    Circle()
+                        .trim(from: 0.1, to: 0.72)
+                        .stroke(Term.accent, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                        .frame(width: 58, height: 58)
+                        .rotationEffect(.degrees(spin ? 360 : 0))
+                        .animation(.linear(duration: 1.25).repeatForever(autoreverses: false), value: spin)
+                }
+
+                Text("Syntax")
+                    .font(Term.display(30))
+                    .foregroundStyle(Term.text)
+                    .opacity(revealed ? 1 : 0)
+                    .offset(y: revealed ? 0 : 8)
+                    .animation(Motion.gentle.delay(0.1), value: revealed)
+            }
         }
+        .onAppear {
+            spin = true
+            revealed = true
+        }
+        .accessibilityLabel("Syntax, chargement")
     }
 }
 
-/// Libellé façon terminal : quand `animated` est vrai, le texte pulse doucement.
+/// Libellé animé discret pour les états en cours.
 struct ActivityLabel: View {
     let text: String
     let running: Bool
@@ -23,10 +49,10 @@ struct ActivityLabel: View {
     var body: some View {
         if animated {
             TimelineView(.animation) { context in
-                let phase = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 2.4) / 2.4
+                let phase = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 2.2) / 2.2
                 Text(text)
                     .foregroundColor(baseColor)
-                    .opacity(running ? 0.55 + 0.45 * abs(sin(phase * 2 * Double.pi)) : 1)
+                    .opacity(running ? 0.58 + 0.42 * abs(sin(phase * 2 * Double.pi)) : 1)
             }
         } else {
             Text(text)

@@ -231,11 +231,8 @@ struct MainView: View {
         }
         .sheet(isPresented: $showSettings) { SettingsView(app: app) }
         .onAppear { SyntaxNotifier.shared.setup() }
-        .onReceive(SyntaxNotifier.shared.$pendingConversationID.compactMap { $0 }) { id in
-            SyntaxNotifier.shared.pendingConversationID = nil
-            if let conversation = vm.conversations.first(where: { $0.id == id }) {
-                Task { await vm.open(conversation) }
-            }
+        .onReceive(SyntaxNotifier.shared.$pendingConversationID) { pendingID in
+            handlePendingConversation(pendingID)
         }
         .fileImporter(isPresented: $showFilePicker, allowedContentTypes: Attachments.types, allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { vm.addFiles(urls) }
@@ -258,6 +255,14 @@ struct MainView: View {
         .sheet(isPresented: $showTasks) { ToDoView(focusID: taskFocusID) }
         .sheet(isPresented: $showReminders) { RemindersView(focusID: reminderFocusID) }
         .sheet(isPresented: $showTrash) { TrashView(vm: vm) }
+    }
+
+    private func handlePendingConversation(_ id: String?) {
+        guard let id else { return }
+        SyntaxNotifier.shared.pendingConversationID = nil
+        if let conversation = vm.conversations.first(where: { $0.id == id }) {
+            Task { await vm.open(conversation) }
+        }
     }
 
     // MARK: - Invite de texte (renommer / nouveau projet)
