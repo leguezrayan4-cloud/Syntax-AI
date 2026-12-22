@@ -1292,17 +1292,29 @@ struct MessageView: View {
             }
 
             if message.cancelled {
-                HStack(spacing: 6) {
+                HStack(spacing: 8) {
                     Image(systemName: "stop.circle.fill")
-                        .font(.system(size: 12))
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Term.danger)
                     Text("Génération annulée")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(Term.text)
+                    if !message.text.isEmpty || !message.activities.isEmpty {
+                        Text("· conservée")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(Term.muted)
+                    }
                 }
-                .foregroundStyle(Term.muted)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(Capsule().fill(Term.panel))
-                .overlay(Capsule().strokeBorder(Term.border, lineWidth: 1))
+                .padding(.horizontal, 13)
+                .padding(.vertical, 8)
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Term.danger.opacity(0.08))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(Term.danger.opacity(0.28), lineWidth: 1)
+                )
                 .transition(.opacity.combined(with: .scale(scale: 0.96)))
             }
 
@@ -1401,13 +1413,25 @@ struct TerminalActivityLog: View {
     let onToggle: (String) -> Void
     @State private var expanded = false
 
-    private var summaryText: String {
-        let reasoningCount = activities.filter { $0.kind == .reasoning }.count
-        let searchCount = activities.filter {
-            $0.kind == .tool && ($0.icon == "search" || $0.label.lowercased().contains("recherche") || $0.label.lowercased().contains("vérification") || $0.label.lowercased().contains("recoupement") || $0.label.lowercased().contains("validation"))
-        }.count
-        let otherToolCount = max(0, activities.filter { $0.kind == .tool }.count - searchCount)
+    private var reasoningCount: Int {
+        activities.filter { $0.kind == .reasoning }.count
+    }
 
+    private var searchCount: Int {
+        activities.filter {
+            $0.kind == .tool && ($0.icon == "search" || $0.label.lowercased().contains("recherche"))
+        }.count
+    }
+
+    private var otherToolCount: Int {
+        max(0, activities.filter { $0.kind == .tool }.count - searchCount)
+    }
+
+    private var sublineCount: Int {
+        activities.reduce(0) { $0 + $1.sublines.count }
+    }
+
+    private var summaryText: String {
         var parts: [String] = []
         if reasoningCount > 0 {
             parts.append("\(reasoningCount) réflexion\(reasoningCount > 1 ? "s" : "")")
@@ -1421,28 +1445,67 @@ struct TerminalActivityLog: View {
         return parts.isEmpty ? "\(activities.count) étape\(activities.count > 1 ? "s" : "")" : parts.joined(separator: " · ")
     }
 
+    private var badgeIcons: [String] {
+        var icons: [String] = []
+        if reasoningCount > 0 { icons.append("sparkles") }
+        if searchCount > 0 { icons.append("magnifyingglass") }
+        if otherToolCount > 0 { icons.append("wrench.and.screwdriver") }
+        return icons.isEmpty ? ["circle.dotted"] : icons
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             if isLive {
                 timelineList
             } else {
                 Button {
                     withAnimation(Motion.crisp) { expanded.toggle() }
                 } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(Term.muted)
-                            .rotationEffect(.degrees(expanded ? 90 : 0))
-                        Text(summaryText)
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(Term.muted)
-                            .lineLimit(1)
+                    HStack(spacing: 10) {
+                        HStack(spacing: -6) {
+                            ForEach(badgeIcons, id: \.self) { symbol in
+                                Image(systemName: symbol)
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(Term.accent)
+                                    .frame(width: 22, height: 22)
+                                    .background(Circle().fill(Term.accentSoft))
+                                    .overlay(Circle().strokeBorder(Term.panel, lineWidth: 1.5))
+                            }
+                        }
+
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(summaryText)
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(Term.text)
+                                .lineLimit(1)
+                            if sublineCount > 0 {
+                                Text("\(sublineCount) sous-étape\(sublineCount > 1 ? "s" : "") détaillée\(sublineCount > 1 ? "s" : "")")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(Term.muted)
+                            }
+                        }
+
+                        Spacer(minLength: 8)
+
+                        HStack(spacing: 4) {
+                            Text(expanded ? "Masquer" : "Voir")
+                                .font(.system(size: 11.5, weight: .medium))
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 10, weight: .semibold))
+                                .rotationEffect(.degrees(expanded ? 90 : 0))
+                        }
+                        .foregroundStyle(Term.muted)
                     }
                     .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background(Capsule().fill(Term.panel))
-                    .overlay(Capsule().strokeBorder(Term.border, lineWidth: 1))
+                    .padding(.vertical, 9)
+                    .background(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(Term.panel)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .strokeBorder(expanded ? Term.accent.opacity(0.35) : Term.border, lineWidth: 1)
+                    )
                 }
                 .buttonStyle(.plain)
 
