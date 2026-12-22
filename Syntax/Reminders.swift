@@ -1,5 +1,6 @@
 import Foundation
 import UserNotifications
+import WidgetKit
 
 /// Un rappel (ponctuel ou répétitif). Stocké sur le serveur, comme les notes.
 struct Reminder: Identifiable, Codable, Equatable {
@@ -90,6 +91,12 @@ final class ReminderStore: ObservableObject {
         }
         .sorted { $0.date < $1.date }
         rescheduleNotifications()
+        // Widget : on donne les 3 prochains rappels à venir, et on demande un rafraîchissement.
+        let upcoming = reminders.filter { !$0.done }.prefix(3).map {
+            WidgetShared.Item(id: $0.id, title: $0.title, date: $0.date)
+        }
+        WidgetShared.save(upcoming)
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     /// Une seule fois : envoie au serveur les rappels qui étaient stockés sur le téléphone.
