@@ -1,4 +1,5 @@
 import AVFoundation
+import NaturalLanguage
 import Speech
 import SwiftUI
 
@@ -192,12 +193,19 @@ struct DictationWaveform: View {
     }
 }
 
-/// Lecture à voix haute des réponses : pause, reprise et arrêt, avec la meilleure voix française.
-final class SpeechOutput: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
+/// Lecture à voix haute des réponses :
+/// 1) Essaie d'abord la voix IA unique du serveur (`POST /api/tts`) jouée via AVAudioPlayer.
+/// 2) Si le serveur n'est pas configuré ou est hors ligne, bascule automatiquement sur
+///    AVSpeechSynthesizer avec détection automatique de la langue par paragraphe (NLLanguageRecognizer).
+final class SpeechOutput: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDelegate {
     @Published var speakingID: UUID?
     @Published var paused = false
 
     private let synth = AVSpeechSynthesizer()
+    private var player: AVAudioPlayer?
+    private var remoteTask: Task<Void, Never>?
+    private var activeRunID = 0
+    private var utteranceQueue: [AVSpeechUtterance] = []
     private var currentUtterance: AVSpeechUtterance?
 
     override init() {
@@ -206,23 +214,48 @@ final class SpeechOutput: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
     }
 
     func speak(_ text: String, id: UUID) {
-        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !clean.isEmpty else { return }
+        let cleaned = SpeechText.clean(text.trimmingCharacters(in: .whitespacesAndNewlines))
+        guard !cleaned.isEmpty else { return }
+
         stop()
+        activeRunID += 1
+        let runID = activeRunID
+
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playback, mode: .spokenAudio, options: .duckOthers)
         try? session.setActive(true)
 
-        let utterance = AVSpeechUtterance(string: String(SpeechText.clean(clean).prefix(4000)))
-        utterance.voice = bestFrenchVoice()
-        utterance.rate = SpeechSpeed.current.rate
-        currentUtterance = utterance
         speakingID = id
         paused = false
-        synth.speak(utterance)
+
+        let payload = String(cleaned.prefix(4000))
+        remoteTask = Task { [weak self] in
+            guard let self else { return }
+            if let audioData = await self.fetchRemoteTTS(text: payload) {
+                await MainActor.run {
+                    guard self.activeRunID == runID else { return }
+                    self.playAudioData(audioData, fallbackText: payload, runID: runID)
+                }
+            } else {
+                await MainActor.run {
+                    guard self.activeRunID == runID else { return }
+                    self.speakNativeMultilingual(payload)
+                }
+            }
+        }
     }
 
     func togglePause() {
+        if let player {
+            if player.isPlaying {
+                player.pause()
+                paused = true
+            } else {
+                player.play()
+                paused = false
+            }
+            return
+        }
         if synth.isPaused {
             synth.continueSpeaking()
             paused = false
@@ -233,18 +266,136 @@ final class SpeechOutput: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
     }
 
     func stop() {
+        activeRunID += 1
+        remoteTask?.cancel()
+        remoteTask = nil
+
+        player?.stop()
+        player = nil
+
         currentUtterance = nil
+        utteranceQueue.removeAll()
         synth.stopSpeaking(at: .immediate)
+
         speakingID = nil
         paused = false
+    }
+
+    // MARK: - Remote neural TTS (POST /api/tts)
+
+    private func fetchRemoteTTS(text: String) async -> Data? {
+        guard let req = try? API.request(
+            "POST",
+            "/api/tts",
+            body: ["text": text, "speed": SpeechSpeed.current.rawValue],
+            timeout: 25
+        ) else {
+            return nil
+        }
+        do {
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            guard let http = resp as? HTTPURLResponse,
+                  (200..<300).contains(http.statusCode),
+                  let contentType = http.value(forHTTPHeaderField: "Content-Type"),
+                  contentType.lowercased().contains("audio"),
+                  !data.isEmpty else {
+                return nil
+            }
+            return data
+        } catch {
+            return nil
+        }
+    }
+
+    private func playAudioData(_ data: Data, fallbackText: String, runID: Int) {
+        do {
+            let p = try AVAudioPlayer(data: data)
+            p.delegate = self
+            p.prepareToPlay()
+            player = p
+            p.play()
+        } catch {
+            guard activeRunID == runID else { return }
+            speakNativeMultilingual(fallbackText)
+        }
+    }
+
+    func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        DispatchQueue.main.async {
+            guard player === self.player else { return }
+            self.player = nil
+            self.speakingID = nil
+            self.paused = false
+        }
+    }
+
+    // MARK: - Native fallback with automatic language detection
+
+    private func speakNativeMultilingual(_ text: String) {
+        let paragraphs = text
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+
+        let chunks = paragraphs.isEmpty ? [text] : paragraphs
+        let fallbackLang = detectLanguageCode(for: text) ?? "fr"
+
+        utteranceQueue = chunks.map { chunk in
+            let lang = detectLanguageCode(for: chunk) ?? fallbackLang
+            let u = AVSpeechUtterance(string: chunk)
+            u.voice = bestVoice(for: lang)
+            u.rate = SpeechSpeed.current.rate
+            u.postUtteranceDelay = 0.08
+            return u
+        }
+
+        speakNextUtterance()
+    }
+
+    private func speakNextUtterance() {
+        guard !utteranceQueue.isEmpty else {
+            currentUtterance = nil
+            speakingID = nil
+            paused = false
+            return
+        }
+        let next = utteranceQueue.removeFirst()
+        currentUtterance = next
+        synth.speak(next)
+    }
+
+    private func detectLanguageCode(for text: String) -> String? {
+        guard text.count >= 8 else { return nil }
+        let recognizer = NLLanguageRecognizer()
+        recognizer.processString(text)
+        guard let dominant = recognizer.dominantLanguage,
+              dominant != .undetermined else {
+            return nil
+        }
+        let hypotheses = recognizer.languageHypotheses(withMaximum: 1)
+        if let confidence = hypotheses[dominant], confidence < 0.35 {
+            return nil
+        }
+        return dominant.rawValue
+    }
+
+    /// Meilleure voix installée sur l'iPhone pour une langue donnée (Premium > Améliorée > standard).
+    private func bestVoice(for languageCode: String) -> AVSpeechSynthesisVoice? {
+        let prefix = languageCode.lowercased().prefix(2)
+        let voices = AVSpeechSynthesisVoice.speechVoices().filter {
+            $0.language.lowercased().hasPrefix(prefix)
+        }
+        if let best = voices.max(by: { $0.quality.rawValue < $1.quality.rawValue }) {
+            return best
+        }
+        return AVSpeechSynthesisVoice(language: languageCode)
+            ?? AVSpeechSynthesisVoice(language: "fr-FR")
     }
 
     func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
         DispatchQueue.main.async {
             guard utterance === self.currentUtterance else { return }
-            self.currentUtterance = nil
-            self.speakingID = nil
-            self.paused = false
+            self.speakNextUtterance()
         }
     }
 
@@ -252,17 +403,10 @@ final class SpeechOutput: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
         DispatchQueue.main.async {
             guard utterance === self.currentUtterance else { return }
             self.currentUtterance = nil
+            self.utteranceQueue.removeAll()
             self.speakingID = nil
             self.paused = false
         }
-    }
-
-    /// La voix française la plus qualitative installée sur l'iPhone (Améliorée > Premium > standard).
-    private func bestFrenchVoice() -> AVSpeechSynthesisVoice? {
-        let all = AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix("fr") }
-        let frFR = all.filter { $0.language == "fr-FR" }
-        let candidates = frFR.isEmpty ? all : frFR
-        return candidates.max { $0.quality.rawValue < $1.quality.rawValue } ?? AVSpeechSynthesisVoice(language: "fr-FR")
     }
 }
 
