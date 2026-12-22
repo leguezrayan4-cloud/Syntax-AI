@@ -529,7 +529,7 @@ struct MarkdownView: View {
         case .heading(let level, let text):
             headingView(level: level, text: text, isLast: isLast)
         case .paragraph(let text):
-            inlineText(text, isLast: isLast)
+            paragraphView(text, isLast: isLast)
         case .code(let lang, let text):
             codeBlockView(lang: lang, text: text)
         case .quote(let text):
@@ -544,6 +544,65 @@ struct MarkdownView: View {
         case .table(let header, let aligns, let rows):
             tableView(header: header, aligns: aligns, rows: rows)
         }
+    }
+
+    /// Détecte et affiche directement les vraies images (syntaxe Markdown ![alt](url),
+    /// lien vers pollinations.ai / fichier image, ou URL HTTPS brute) au lieu d'afficher un simple lien.
+    @ViewBuilder
+    private func paragraphView(_ text: String, isLast: Bool) -> some View {
+        let extracted = Self.extractImageURL(from: text)
+        if let extracted {
+            VStack(alignment: .leading, spacing: 8) {
+                if !extracted.remainingText.isEmpty {
+                    inlineText(extracted.remainingText, isLast: false)
+                }
+                GeneratedImageView(url: extracted.url, caption: extracted.caption)
+            }
+        } else {
+            inlineText(text, isLast: isLast)
+        }
+    }
+
+    private static func isDirectImageURL(_ raw: String) -> Bool {
+        let lower = raw.lowercased()
+        guard lower.hasPrefix("https://") else { return false }
+        if lower.contains("image.pollinations.ai/prompt/") { return true }
+        let pathOnly = lower.split(separator: "?", maxSplits: 1).first.map(String.init) ?? lower
+        return pathOnly.hasSuffix(".png") || pathOnly.hasSuffix(".jpg") || pathOnly.hasSuffix(".jpeg") || pathOnly.hasSuffix(".webp") || pathOnly.hasSuffix(".gif")
+    }
+
+    private static func extractImageURL(from text: String) -> (url: URL, caption: String?, remainingText: String)? {
+        // 1) ![alt](https://...) ou [label](https://image.pollinations.ai/...)
+        let mdPattern = "!?\\[([^\\]]*)\\]\\((https://[^)\\s]+)\\)"
+        if let regex = try? NSRegularExpression(pattern: mdPattern) {
+            let ns = text as NSString
+            let matches = regex.matches(in: text, range: NSRange(location: 0, length: ns.length))
+            for m in matches {
+                let rawURL = ns.substring(with: m.range(at: 2))
+                let isBang = ns.substring(with: m.range).hasPrefix("!")
+                if isBang || isDirectImageURL(rawURL),
+                   let url = URL(string: rawURL) ?? rawURL.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed).flatMap(URL.init(string:)) {
+                    let alt = ns.substring(with: m.range(at: 1)).trimmingCharacters(in: .whitespacesAndNewlines)
+                    let remaining = ns.replacingCharacters(in: m.range, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+                    return (url, alt.isEmpty ? nil : alt, remaining)
+                }
+            }
+        }
+        // 2) URL brute https://image.pollinations.ai/... ou image directe
+        let urlPattern = "https://[^\\s\\)\\]>]+"
+        if let regex = try? NSRegularExpression(pattern: urlPattern) {
+            let ns = text as NSString
+            let matches = regex.matches(in: text, range: NSRange(location: 0, length: ns.length))
+            for m in matches {
+                let rawURL = ns.substring(with: m.range)
+                if isDirectImageURL(rawURL),
+                   let url = URL(string: rawURL) ?? rawURL.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed).flatMap(URL.init(string:)) {
+                    let remaining = ns.replacingCharacters(in: m.range, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+                    return (url, nil, remaining)
+                }
+            }
+        }
+        return nil
     }
 
     private func cursorSuffix(_ isLast: Bool) -> AttributedString {

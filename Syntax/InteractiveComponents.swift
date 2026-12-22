@@ -453,7 +453,7 @@ struct ImageGenerationPlaceholder: View {
     }
 }
 
-private struct GeneratedImageView: View {
+struct GeneratedImageView: View {
     let url: URL
     let caption: String?
     @State private var attempt = 0
