@@ -538,6 +538,29 @@ struct MainView: View {
                 .onChange(of: searchTarget) { id in
                     if let id { withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo(id, anchor: .center) } }
                 }
+                .overlay(alignment: .bottomTrailing) {
+                    if !stickToBottom && !vm.messages.isEmpty {
+                        Button {
+                            Haptics.play(.navigation)
+                            stickToBottom = true
+                            scrollToBottom(proxy, force: true)
+                        } label: {
+                            Image(systemName: "arrow.down")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(Term.text)
+                                .frame(width: 36, height: 36)
+                                .background(Circle().fill(Term.panel))
+                                .overlay(Circle().strokeBorder(Term.border, lineWidth: 1))
+                                .shadow(color: .black.opacity(0.08), radius: 8, y: 3)
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.trailing, 16)
+                        .padding(.bottom, 12)
+                        .transition(.opacity.combined(with: .scale(scale: 0.85)))
+                        .accessibilityLabel("Descendre en bas")
+                    }
+                }
+                .animation(Motion.crisp, value: stickToBottom)
             }
         }
     }
@@ -574,52 +597,68 @@ struct MainView: View {
     }
 
     private var emptyState: some View {
-        VStack(spacing: 22) {
-            VStack(spacing: 10) {
+        VStack(spacing: 28) {
+            VStack(spacing: 12) {
                 Image("SyntaxLogo")
                     .resizable()
                     .scaledToFit()
-                    .frame(width: 66, height: 66)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .frame(width: 56, height: 56)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .strokeBorder(Term.border, lineWidth: 1)
+                    )
                     .accessibilityHidden(true)
-                Text("Comment je peux t'aider ?")
-                    .font(.system(size: 23, weight: .semibold, design: .rounded))
-                    .foregroundColor(Term.text)
-                Text("Écris une idée, pose une question ou lance un projet.")
-                    .font(Term.mono(11))
-                    .foregroundColor(Term.muted)
-                    .multilineTextAlignment(.center)
-            }
-            .padding(.bottom, 4)
 
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                ForEach(Array(vm.starters.prefix(6).enumerated()), id: \.offset) { index, starter in
+                Text("On travaille sur quoi ?")
+                    .font(Term.display(28))
+                    .foregroundStyle(Term.text)
+                    .multilineTextAlignment(.center)
+
+                Text("Pose une question, explore une idée ou confie-moi une tâche.")
+                    .font(.subheadline)
+                    .foregroundStyle(Term.muted)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 12)
+            }
+            .padding(.top, 12)
+
+            VStack(spacing: 10) {
+                ForEach(Array(vm.starters.prefix(3).enumerated()), id: \.offset) { index, starter in
                     Button {
                         Haptics.play(.navigation)
                         vm.input = starter
                         vm.send()
                         scrollRequest += 1
                     } label: {
-                        VStack(alignment: .leading, spacing: 7) {
+                        HStack(spacing: 12) {
                             Image(systemName: starterSymbol(index))
                                 .font(.system(size: 13, weight: .semibold))
-                                .foregroundColor(Term.accent)
-                                .frame(width: 26, height: 26)
-                                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Term.accentSoft))
+                                .foregroundStyle(Term.accent)
+                                .frame(width: 30, height: 30)
+                                .background(Circle().fill(Term.accentSoft))
+
                             Text(starter)
-                                .font(Term.mono(11))
-                                .foregroundColor(Term.text)
+                                .font(.system(size: 14.5, weight: .medium))
+                                .foregroundStyle(Term.text)
                                 .multilineTextAlignment(.leading)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .frame(maxWidth: .infinity, minHeight: 30, alignment: .topLeading)
-                            HStack { Spacer(); Image(systemName: "arrow.up.right").font(.system(size: 9, weight: .semibold)).foregroundColor(Term.muted) }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+
+                            Image(systemName: "arrow.up.right")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(Term.muted)
                         }
-                        .padding(10)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Term.panelElevated))
-                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Term.border.opacity(0.8), lineWidth: 1))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 12)
+                        .background(
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .fill(Term.panel)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .strokeBorder(Term.border, lineWidth: 1)
+                        )
                     }
-                    .buttonStyle(.plain)
                     .buttonStyle(SyntaxStarterButtonStyle())
                 }
             }
@@ -1278,7 +1317,7 @@ struct MessageView: View {
     }
 
     private var assistantMessage: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 12) {
             // Journal d'activité style terminal : « Réflexion » et outils, dans l'ordre.
             // Chaque ligne est cliquable et se déplie : texte de la réflexion, sous-étapes
             // (ex. « site visité : … »), paramètres et résultat d'un outil.

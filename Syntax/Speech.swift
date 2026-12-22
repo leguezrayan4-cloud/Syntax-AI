@@ -229,6 +229,11 @@ final class SpeechOutput: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
         paused = false
 
         let payload = String(cleaned.prefix(4000))
+        let mode = UserDefaults.standard.string(forKey: "voiceMode") ?? "auto"
+        if mode == "native" {
+            speakNativeMultilingual(payload)
+            return
+        }
         remoteTask = Task { [weak self] in
             guard let self else { return }
             if let audioData = await self.fetchRemoteTTS(text: payload) {

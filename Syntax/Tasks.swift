@@ -19,7 +19,7 @@ enum DayLabel {
     }
 }
 
-/// Liste des tâches planifiées : Syntax répond seul à l'heure choisie (heure de Paris).
+/// Liste des tâches planifiées : Syntax répond seul à l'heure choisie (fuseau horaire configuré).
 struct TasksView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var tasks: [ScheduledTask] = []

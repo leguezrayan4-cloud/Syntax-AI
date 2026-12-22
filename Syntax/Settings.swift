@@ -223,6 +223,8 @@ struct SettingsView: View {
     @AppStorage(AppSettings.speechSpeedKey) private var speechSpeedRaw = SpeechSpeed.normal.rawValue
     @State private var showTasks = false
     @State private var showInstructions = false
+    @AppStorage("voiceMode") private var voiceModeRaw = "auto"
+    @StateObject private var voicePreview = SpeechOutput()
     @AppStorage(AppSettings.accentKey) private var accentRaw = AccentChoice.red.rawValue
     @AppStorage(AppSettings.styleKey) private var styleRaw = "classique"
 
@@ -320,7 +322,7 @@ struct SettingsView: View {
     // MARK: - Compte
 
     private var accountSection: some View {
-        section("// compte") {
+        section("Compte") {
             if app.phase == .user, let me = app.me {
                 row("pseudo", me.username ?? "-")
                 divider
@@ -409,7 +411,7 @@ struct SettingsView: View {
     // MARK: - Accessibilité (vibrations et messages temporaires)
 
     private var accessibilitySection: some View {
-        section("// accessibilité") {
+        section("Accessibilité") {
             Toggle(isOn: $hapticsEnabled) {
                 VStack(alignment: .leading, spacing: 3) {
                     Label("Vibrations et retours haptiques", systemImage: "iphone.radiowaves.left.and.right")
@@ -459,7 +461,7 @@ struct SettingsView: View {
     // MARK: - Sécurité (Face ID)
 
     private var securitySection: some View {
-        section("// sécurité") {
+        section("Sécurité") {
             Toggle(isOn: Binding(
                 get: { faceID },
                 set: { wanted in requestFaceIDChange(wanted) }
@@ -553,19 +555,47 @@ struct SettingsView: View {
             }
             .padding(14)
         }
-        section("// voix") {
-            HStack(spacing: 8) {
-                ForEach(SpeechSpeed.allCases) { speed in
-                    choiceChip(title: speed.title, icon: nil, selected: speechSpeedRaw == speed.rawValue) {
-                        speechSpeedRaw = speed.rawValue
+        section("Voix") {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 8) {
+                    choiceChip(title: "Auto (IA)", icon: "sparkles", selected: voiceModeRaw == "auto") {
+                        voiceModeRaw = "auto"
                     }
+                    choiceChip(title: "Native iOS", icon: "iphone", selected: voiceModeRaw == "native") {
+                        voiceModeRaw = "native"
+                    }
+                    Spacer()
                 }
-                Spacer()
+                HStack(spacing: 8) {
+                    ForEach(SpeechSpeed.allCases) { speed in
+                        choiceChip(title: speed.title, icon: nil, selected: speechSpeedRaw == speed.rawValue) {
+                            speechSpeedRaw = speed.rawValue
+                        }
+                    }
+                    Spacer()
+                }
+                Button {
+                    Haptics.play(.navigation)
+                    if voicePreview.speakingID != nil {
+                        voicePreview.stop()
+                    } else {
+                        voicePreview.speak("Bonjour, je suis Syntax. Voici un aperçu de ma voix.", id: UUID())
+                    }
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: voicePreview.speakingID != nil ? "stop.fill" : "play.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                        Text(voicePreview.speakingID != nil ? "Arrêter l'aperçu" : "Tester la voix")
+                            .font(.system(size: 13, weight: .medium))
+                    }
+                    .foregroundStyle(Term.accent)
+                }
+                .buttonStyle(ActionChipButtonStyle(active: true))
             }
             .padding(14)
         }
 
-        section("// assistant") {
+        section("Assistant") {
             Button {
                 showInstructions = true
             } label: {
@@ -579,7 +609,7 @@ struct SettingsView: View {
             .buttonStyle(.plain)
         }
 
-        section("// tâches") {
+        section("Tâches") {
             Button {
                 showTasks = true
             } label: {
@@ -593,7 +623,7 @@ struct SettingsView: View {
             .buttonStyle(.plain)
         }
 
-        section("// démarrage") {
+        section("Démarrage") {
             Toggle(isOn: $openLastChat) {
                 Text("Ouvrir le dernier chat au lancement")
                     .font(.system(size: 16))
@@ -603,7 +633,7 @@ struct SettingsView: View {
             .padding(14)
         }
 
-        section("// police des réponses de Syntax") {
+        section("Police des réponses") {
             ForEach(AIFont.allCases) { option in
                 if option.id != AIFont.allCases.first?.id { divider }
                 Button {
@@ -644,7 +674,7 @@ struct SettingsView: View {
     @ViewBuilder
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title.replacingOccurrences(of: "// ", with: ""))
+            Text(title)
                 .font(.system(size: 13, weight: .regular))
                 .foregroundColor(Term.muted)
                 .padding(.horizontal, 16)
