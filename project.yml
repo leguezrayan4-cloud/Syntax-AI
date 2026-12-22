@@ -36,7 +36,6 @@ targets:
           - Nunito-Regular.ttf
           - RobotoSlab-Regular.ttf
           - JetBrainsMono-Regular.ttf
-          - EduVICWANTHand-Regular.ttf
         NSMicrophoneUsageDescription: "Le micro sert à dicter tes messages dans Syntax."
         NSSpeechRecognitionUsageDescription: "La reconnaissance vocale transforme ta voix en texte pour Syntax."
         NSFaceIDUsageDescription: "Face ID verrouille l'accès à tes conversations Syntax."
