@@ -23,5 +23,12 @@ struct AppTabView: View {
                 .tag(Tab.notes)
         }
         .tint(Term.accent)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            Text("v\(AppVersion.current)")
+                .font(.system(size: 9, weight: .medium, design: .monospaced))
+                .foregroundStyle(Term.muted.opacity(0.45))
+                .allowsHitTesting(false)
+                .padding(.bottom, 1)
+        }
     }
 }

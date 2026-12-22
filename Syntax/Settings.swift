@@ -268,6 +268,11 @@ struct SettingsView: View {
                     accessibilitySection
                     securitySection
                     fontSection
+                    Text("Version \(AppVersion.current)")
+                        .font(.system(size: 12, weight: .medium, design: .monospaced))
+                        .foregroundStyle(Term.muted.opacity(0.75))
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 8)
                 }
                 .padding(16)
                 .padding(.bottom, 24)

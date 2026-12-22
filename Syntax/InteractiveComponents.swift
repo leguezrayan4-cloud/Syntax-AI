@@ -107,15 +107,18 @@ struct SyntaxInteractiveBlock: View {
                 .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Term.border.opacity(0.8), lineWidth: 1))
                 .shadow(color: .black.opacity(0.08), radius: 12, y: 5)
                 .animation(.spring(response: 0.34, dampingFraction: 0.86), value: submitted)
+            } else if source.lowercased().contains("image") || source.lowercased().contains("pollinations") {
+                ImageGenerationPlaceholder(label: "Création de l’image…")
             } else {
                 HStack(spacing: 8) {
                     Image(systemName: "exclamationmark.triangle").foregroundColor(Term.accent)
                     Text("Ce composant interactif est invalide ou incomplet.").font(.system(size: 13)).foregroundColor(Term.muted)
                 }
-                .padding(14).background(Term.panel, in: RoundedRectangle(cornerRadius: 10))
+                .padding(14).background(Term.panel, in: RoundedRectangle(cornerRadius: 14))
             }
         }
         .onAppear(perform: decode)
+        .onChange(of: source) { _ in decode() }
     }
 
     private func header(_ value: SyntaxComponent) -> some View {
@@ -453,31 +456,64 @@ struct ImageGenerationPlaceholder: View {
     }
 }
 
+/// Cache disque persistant pour ne jamais re-télécharger ou régénérer une image déjà affichée.
+enum GeneratedImageCache {
+    private static let memory = NSCache<NSString, UIImage>()
+    private static let folder: URL = {
+        let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        let dir = base.appendingPathComponent("SyntaxGeneratedImages", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }()
+
+    private static func fileURL(for key: String) -> URL {
+        let safe = Data(key.utf8).base64EncodedString()
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "=", with: "")
+            .prefix(80)
+        return folder.appendingPathComponent(String(safe) + ".img")
+    }
+
+    static func image(for url: URL) -> UIImage? {
+        let key = url.absoluteString as NSString
+        if let hit = memory.object(forKey: key) { return hit }
+        let file = fileURL(for: url.absoluteString)
+        guard let data = try? Data(contentsOf: file), let img = UIImage(data: data) else { return nil }
+        memory.setObject(img, forKey: key)
+        return img
+    }
+
+    static func store(_ data: Data, image: UIImage, for url: URL) {
+        memory.setObject(image, forKey: url.absoluteString as NSString)
+        try? data.write(to: fileURL(for: url.absoluteString), options: .atomic)
+    }
+}
+
 struct GeneratedImageView: View {
     let url: URL
     let caption: String?
-    @State private var attempt = 0
+    @State private var loadedImage: UIImage?
+    @State private var failed = false
     @State private var revealed = false
+    @State private var attempt = 0
 
     var body: some View {
-        AsyncImage(url: url, transaction: Transaction(animation: Motion.gentle)) { phase in
-            switch phase {
-            case .success(let img):
-                img
+        Group {
+            if let img = loadedImage {
+                Image(uiImage: img)
                     .resizable()
                     .scaledToFit()
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .blur(radius: revealed ? 0 : 16)
+                    .blur(radius: revealed ? 0 : 14)
                     .scaleEffect(revealed ? 1 : 1.03)
-                    .opacity(revealed ? 1 : 0.35)
-                    .onAppear {
-                        withAnimation(.easeOut(duration: 0.6)) { revealed = true }
-                    }
+                    .opacity(revealed ? 1 : 0.4)
                     .overlay(
                         RoundedRectangle(cornerRadius: 16, style: .continuous)
                             .strokeBorder(Term.border.opacity(0.5), lineWidth: 1)
                     )
-            case .failure:
+            } else if failed {
                 VStack(spacing: 10) {
                     Image(systemName: "photo.badge.exclamationmark")
                         .font(.title2)
@@ -486,6 +522,7 @@ struct GeneratedImageView: View {
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(Term.muted)
                     Button("Réessayer") {
+                        failed = false
                         revealed = false
                         attempt += 1
                     }
@@ -495,11 +532,36 @@ struct GeneratedImageView: View {
                 .frame(height: 180)
                 .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Term.background))
                 .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Term.border, lineWidth: 1))
-            default:
+            } else {
                 ImageGenerationPlaceholder(label: caption?.isEmpty == false ? caption! : "Création de l’image…")
             }
         }
-        .id("\(url.absoluteString)-\(attempt)")
+        .task(id: "\(url.absoluteString)-\(attempt)") {
+            await load()
+        }
+    }
+
+    private func load() async {
+        if let cached = GeneratedImageCache.image(for: url) {
+            loadedImage = cached
+            revealed = true
+            return
+        }
+        failed = false
+        do {
+            let (data, resp) = try await URLSession.shared.data(from: url)
+            guard let http = resp as? HTTPURLResponse,
+                  (200..<300).contains(http.statusCode),
+                  let img = UIImage(data: data) else {
+                failed = true
+                return
+            }
+            GeneratedImageCache.store(data, image: img, for: url)
+            loadedImage = img
+            withAnimation(.easeOut(duration: 0.55)) { revealed = true }
+        } catch {
+            failed = true
+        }
     }
 }
 
